@@ -173,7 +173,9 @@ function checkUrl() {
   )}&id=${encodeURIComponent(lectureId)}`;
 }
 
+let overlayKind = "";
 function showMessage(title, text, error = false, actions = "") {
+  overlayKind = error ? "error" : "info";
   overlay.style.display = "grid";
   overlayTitle.textContent = title;
   overlayText.textContent = text;
@@ -233,6 +235,7 @@ function stopWaiting() {
 }
 
 function showLoading(title, text) {
+  overlayKind = "loading";
   overlay.style.display = "grid";
   overlayTitle.textContent = title;
   overlayText.textContent = text;
@@ -243,6 +246,7 @@ function showLoading(title, text) {
 
 function hideOverlay() {
   overlay.style.display = "none";
+  overlayKind = "";
   stopWaiting();
 }
 
@@ -721,11 +725,14 @@ function createPlayer() {
     prefs: { get: getPrefs, set: setPref },
     onState: renderState,
     onError: (title, text) => {
+      // Not a dead end: the player is already re-resolving in the
+      // background and the video resumes on its own when the stream
+      // answers. Say that, and keep the manual button for the impatient.
       showMessage(
         title,
-        text,
+        `${text} Retrying automatically — the lecture will resume on its own.`,
         true,
-        `<button class="btn btn-primary" id="retryStreamBtn2">Retry stream</button>
+        `<button class="btn btn-primary" id="retryStreamBtn2">Retry now</button>
          <a class="btn btn-ghost" href="${checkUrl()}" target="_blank" rel="noopener">Playback check</a>`
       );
       $("retryStreamBtn2")?.addEventListener("click", () => {
@@ -796,11 +803,13 @@ function attachPlayer(plan) {
       hideOverlay();
     })
     .catch((err) => {
+      // A failed attach is retried by the player's own recovery loop;
+      // the message only explains the wait, it is not the end of it.
       showMessage(
-        "Playback not supported",
-        err.message || "This browser could not start the player.",
+        "Playback hit a snag",
+        `${err.message || "This browser could not start the player."} Retrying automatically — the lecture will resume on its own.`,
         true,
-        `<button class="btn btn-primary" id="retryStreamBtn3">Retry</button>`
+        `<button class="btn btn-primary" id="retryStreamBtn3">Retry now</button>`
       );
       $("retryStreamBtn3")?.addEventListener("click", () => {
         hideOverlay();
@@ -812,6 +821,7 @@ function attachPlayer(plan) {
 /* -------------------------------- rendering ------------------------------- */
 
 function renderState(s) {
+  if (s.playing && !s.error && overlayKind === "error") hideOverlay();
   const overlayOn = overlay && overlay.style.display !== "none";
   // transport buttons
   if (playBtn) {

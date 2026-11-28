@@ -62,6 +62,11 @@ export class ProPlayer {
     this.attempt = 0;
     /** auto-recovery budget; refilled whenever playback is healthy again */
     this.recovery = 0;
+    /** Immortal recovery: the pending background re-resolve timer and how
+        many times it has fired. An error is a state the player passes
+        through, never the place it stops — this timer is why. */
+    this._reviveTimer = null;
+    this._reviveCount = 0;
     this.lastProgressAt = 0;
     this.destroyed = false;
 
@@ -334,6 +339,7 @@ export class ProPlayer {
     });
     v.addEventListener("playing", () => {
       this.recovery = 0;
+      this._clearRevive();
       this.state({ buffering: false, playing: true, paused: false, error: "" });
       this._startHeartbeat();
     });
@@ -379,6 +385,7 @@ export class ProPlayer {
         return;
       }
       this._fail("Playback error", whyElementFailed(code));
+      this._scheduleRevive("native element error");
     });
   }
 
@@ -720,9 +727,9 @@ export class ProPlayer {
       startFragPrefetch: true,
       abrBandWidthFactor: 0.85,
       abrBandWidthUpFactor: 0.7,
-      fragLoadingMaxRetry: zb ? 8 : 6,
-      manifestLoadingMaxRetry: 4,
-      levelLoadingMaxRetry: 4,
+      fragLoadingMaxRetry: zb ? 10 : 6,
+      manifestLoadingMaxRetry: 6,
+      levelLoadingMaxRetry: 6,
       // Retry gaps in hundreds of milliseconds: the signer answers in about
       // a second when it answers at all, so waiting seconds between fragment
       // retries only stretches a stall the student can already see.
@@ -1298,6 +1305,7 @@ export class ProPlayer {
    */
   async retry({ reason = "", position = null } = {}) {
     if (this.destroyed) return;
+    this._clearRevive();
     const at = Number.isFinite(position) ? position : (this.video ? this.video.currentTime : 0);
     this.attempt += 1;
     this.recovery = 0;
@@ -1332,6 +1340,7 @@ export class ProPlayer {
         return this.load(this.plan, { autoplay: true });
       }
       this._fail("Stream unavailable", err.message || "The stream service did not respond.");
+      this._scheduleRevive("resolver outage");
       return;
     }
     if (!plan || !plan.playable || !plan.url) {
@@ -1345,6 +1354,7 @@ export class ProPlayer {
         "This class has no video yet",
         (plan && plan.reason) || "The source has not published a playable stream for this lecture."
       );
+      this._scheduleRevive("no playable plan yet");
       return;
     }
 
@@ -1367,6 +1377,7 @@ export class ProPlayer {
       this.state({ note: reason ? `Reconnected — ${reason}` : "" });
     } catch (err) {
       this._fail("Playback not supported", err.message || "The player could not start.");
+      this._scheduleRevive("attach failed");
     }
   }
 
@@ -1386,6 +1397,51 @@ export class ProPlayer {
   _fail(title, text) {
     this.state({ buffering: false, error: text, errorTitle: title, playing: false });
     this.onError(title, text);
+  }
+
+  /**
+   * Immortal recovery — the "never error, never buffer forever" promise.
+   *
+   * Every dead end in this file used to stop at `_fail`: the student got
+   * an error screen and a button, and a stream that came back thirty
+   * seconds later played for nobody. Now `_fail` is only ever the
+   * *announcement*; this timer is the continuation. It re-resolves the
+   * plan on a widening clock (5 s, 10 s, 20 s, then every 30 s) for as
+   * long as the page is open, and the moment the playhead moves the
+   * `playing` handler clears it and resets the count. A student who
+   * left the tab open through a signer outage finds the lecture playing
+   * when they come back; a student watching sees "Reconnecting…" and
+   * then the picture, never a corpse of a player.
+   *
+   * The guards keep it from becoming its own storm: one timer at a
+   * time, never after destroy, never while already playing, and the
+   * retry it fires bumps the attempt counter so each try asks the
+   * resolver for a *different* signer host instead of the dead one.
+   */
+  _reviveDelay(count) {
+    return Math.min(30000, 5000 * Math.pow(2, Math.max(0, count)));
+  }
+
+  _scheduleRevive(reason = "") {
+    if (this.destroyed || this._reviveTimer) return;
+    if (this.video && !this.video.paused && !this.video.ended && this.video.readyState >= 3) return;
+    const delay = this._reviveDelay(this._reviveCount);
+    this.state({ note: `Reconnecting automatically — next try in ${Math.round(delay / 1000)}s…` });
+    this._reviveTimer = setTimeout(() => {
+      this._reviveTimer = null;
+      if (this.destroyed) return;
+      this._reviveCount += 1;
+      this.retry({ reason: reason || "automatic recovery" });
+    }, delay);
+    if (this._reviveTimer && typeof this._reviveTimer.unref === "function") this._reviveTimer.unref();
+  }
+
+  _clearRevive() {
+    if (this._reviveTimer) {
+      clearTimeout(this._reviveTimer);
+      this._reviveTimer = null;
+    }
+    this._reviveCount = 0;
   }
 
   /* ------------------------------- teardown ------------------------------- */
@@ -1436,6 +1492,7 @@ export class ProPlayer {
   }
 
   destroy() {
+    this._clearRevive();
     if (this._healTimer) {
       clearInterval(this._healTimer);
       this._healTimer = null;

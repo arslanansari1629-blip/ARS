@@ -305,6 +305,36 @@ test("after the fourth failed resolve the player stops looping", async () => {
   );
 });
 
+test("immortal recovery: a dead end schedules its own next attempt", async () => {
+  const video = stubVideo({ duration: 600, src: "" });
+  let resolves = 0;
+  const { player, states } = makeEngine(video, async () => {
+    resolves += 1;
+    return { playable: false, reason: "signer down" };
+  });
+  player._backoff = () => 0;
+  player.plan = { playable: true, kind: "mp4", url: "/api/media?url=old" };
+  player.attempt = 4;
+
+  await player.retry({ reason: "exhausted" });
+  assert.ok(states.some((s) => s.error), "the failure is still announced honestly");
+  assert.ok(player._reviveTimer, "but it is not the end: a background retry is scheduled");
+  assert.equal(player._reviveDelay(0), 5000);
+  assert.equal(player._reviveDelay(3), 30000, "the revive clock widens and caps");
+  assert.equal(player._reviveDelay(9), 30000);
+
+  // The student pressing play (or a manual retry) supersedes the timer:
+  // two recovery paths must never race each other.
+  player._scheduleRevive("duplicate");
+  const timer = player._reviveTimer;
+  await player.retry({ reason: "manual" });
+  assert.notEqual(player._reviveTimer, timer, "a live retry replaces the pending revive");
+
+  player.destroy();
+  assert.equal(player._reviveTimer, null, "destroy leaves no recovery timer behind");
+  assert.ok(resolves >= 2);
+});
+
 test("the first retry does not make the student wait", () => {
   const { player } = makeEngine(stubVideo({ duration: 600, src: "" }), async () => ({ playable: true }));
   assert.equal(player._backoff(1), 0, "an expired signature fixes itself instantly");
