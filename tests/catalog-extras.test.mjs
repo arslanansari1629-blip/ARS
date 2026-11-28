@@ -24,7 +24,7 @@ test("swept extras merge into the catalogue index and become searchable", async 
 test("the batches handler exposes the sweep and merges upstream search hits", async () => {
   const handler = await read("api/batches.mjs");
   assert.match(handler, /syncCatalogExtras/, "sweep endpoint wiring missing");
-  assert.match(handler, /allParams\.sync/, "sweep must be reachable as ?sync=1");
+  assert.match(handler, /earlyParams.sync/, "sweep must be reachable as ?sync=1");
   assert.match(handler, /upstreamMerged/, "search must merge upstream-only hits");
   const sync = await read("lib/catalog-sync.mjs");
   assert.match(sync, /catalog:extras/, "extras must persist in the doc store");

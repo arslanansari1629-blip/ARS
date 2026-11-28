@@ -41,6 +41,23 @@ export default async function handler(req, res) {
   if (await maintenanceGate(req, res)) return;
   if (req.method !== "GET") return methodNotAllowed(res);
 
+  const earlyParams = query(req);
+
+  // Catalogue extras sweep — deliberately BEFORE the scheduler tick
+  // below: the tick's scanner slice can spend the isolate's whole
+  // subrequest budget, after which every upstream page read answers
+  // "Too many subrequests" and the sweep reports zero pages forever.
+  if (earlyParams.sync) {
+    try {
+      const proto = String(req.headers["x-forwarded-proto"] || "https").split(",")[0].trim();
+      const host = req.headers["x-forwarded-host"] || req.headers.host || "";
+      const origin = host ? `${proto}://${host}` : "";
+      return json(res, 200, await syncCatalogExtras({ from: earlyParams.from, count: earlyParams.count, origin }), 0);
+    } catch (err) {
+      return json(res, 502, { success: false, error: err?.message || "sync failed" });
+    }
+  }
+
   // Five-minute cadence: two number comparisons when it is not time, and a
   // bounded wait when it is. It can never throw into the request.
   //
@@ -67,6 +84,7 @@ export default async function handler(req, res) {
   }
 
   const allParams = query(req);
+
   // The Allen platform (`/allen`) rides on this function as
   // action=allen (see the route tables): a second platform must not
   // cost a thirteenth serverless function on the Hobby plan.
@@ -74,19 +92,6 @@ export default async function handler(req, res) {
   if (allParams.action === "nexttopper") return nextTopperApi(req, res, allParams);
   if (allParams.action === "vidyakul") return vidyakulApi(req, res, allParams);
   if (allParams.action === "selectionway") return selectionWayApi(req, res, allParams);
-
-  // Catalogue extras sweep: walk a slice of the live upstream and
-  // store the batches the shipped index predates (catalog-sync.mjs).
-  if (allParams.sync) {
-    try {
-      const proto = String(req.headers["x-forwarded-proto"] || "https").split(",")[0].trim();
-      const host = req.headers["x-forwarded-host"] || req.headers.host || "";
-      const origin = host ? `${proto}://${host}` : "";
-      return json(res, 200, await syncCatalogExtras({ from: allParams.from, count: allParams.count, origin }), 0);
-    } catch (err) {
-      return json(res, 502, { success: false, error: err?.message || "sync failed" });
-    }
-  }
 
   const { page, search, q, pageSize, lang, price, sort, facets } = allParams;
 
