@@ -16,6 +16,10 @@ let activeCategory = "All";
 let currentPlay = null;
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const diag = (msg) => { const el = document.getElementById("swDiag"); if (el) el.textContent = msg; };
+window.addEventListener("error", (e) => {
+  diag("⚠️ Error: " + (e.message || "unknown") + " — page reload karke dekho, phir bhi aaye to ye line ka screenshot bhejo.");
+});
 const cache = new Map();
 
 async function api(path) {
@@ -135,6 +139,7 @@ async function showBatch(batchId) {
     }, 200);
   });
   bindTopics();
+  diag("✅ Batch loaded: " + (data.totalClasses || 0) + " classes, " + (data.totalNotes || 0) + " notes — topic kholo.");
 }
 
 /* Topics render as headers first; a topic's lecture rows are only
@@ -204,6 +209,9 @@ function setSource(url) {
   url = proxied(url);
   if (/\.m3u8($|\?)/i.test(url) && HlsCtor && HlsCtor.isSupported()) {
     hls = new HlsCtor({ enableWorker: true });
+    hls.on(HlsCtor.Events.ERROR, (evt, data) => {
+      if (data && data.fatal) diag("⚠️ Stream error (" + (data.details || data.type || "network") + ") — Source badal kar MP4 try karo.");
+    });
     hls.loadSource(url);
     hls.attachMedia(video);
   } else {
@@ -222,8 +230,13 @@ async function openPlayer(batchId, classId) {
   document.getElementById("swPlayerTitle").textContent = data.title || "Lecture";
   document.getElementById("swPlayerMeta").textContent = [data.topicName, data.teacherName].filter(Boolean).join(" · ");
   const opts = [];
-  if (data.classLink) opts.push({ label: /\.m3u8($|\?)/i.test(data.classLink) ? "Auto (HLS)" : "Stream", url: data.classLink });
+  const hlsUsable = (HlsCtor && HlsCtor.isSupported()) || video.canPlayType("application/vnd.apple.mpegurl");
+  if (data.classLink && (hlsUsable || !/\.m3u8($|\?)/i.test(data.classLink))) {
+    opts.push({ label: /\.m3u8($|\?)/i.test(data.classLink) ? "Auto (HLS)" : "Stream", url: data.classLink });
+  }
   for (const r of data.recordings || []) opts.push({ label: "MP4 " + (r.quality || ""), url: r.url });
+  if (!hlsUsable && opts.length > 1 && /\.mp4($|\?)/i.test(opts[0].url) === false) opts.reverse();
+  diag(opts.length ? "✅ Lecture ready — " + opts.length + " source available" : "⚠️ Is lecture ka koi playable source nahi mila");
   sourceSel.innerHTML = opts.map((o, i) => '<option value="' + i + '">' + esc(o.label) + "</option>").join("");
   sourceSel.onchange = () => {
     const o = opts[Number(sourceSel.value)] || opts[0];

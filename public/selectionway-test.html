@@ -8,7 +8,7 @@
 <meta name="robots" content="noindex, nofollow" />
 <meta name="theme-color" content="#14532d" />
 <link rel="stylesheet" href="/assets/arsvibe.css" />
-<link rel="stylesheet" href="/assets/selectionway-test.css" />
+<link rel="stylesheet" href="/assets/selectionway-test.css?v=3" />
 <link rel="icon" href="/assets/icon.svg" type="image/svg+xml" />
 <link rel="apple-touch-icon" href="/assets/icon.png" />
 <link rel="manifest" href="/manifest.webmanifest" />
@@ -55,6 +55,7 @@
 
     <nav id="swCrumbs" class="sw-crumbs" aria-label="Breadcrumb"></nav>
     <section id="swView" class="sw-view"><p class="sw-msg">Loading batches…</p></section>
+    <p id="swDiag" class="sw-diag">⏳ JS loading…</p>
   </div>
 </main>
 
@@ -87,11 +88,9 @@
   </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
-<script type="module" src="/assets/shell.mjs"></script>
-<script type="module" src="/assets/ui.js"></script>
+<script src="/assets/vendor/hls.min.js"></script>
 <script type="module" src="/assets/telemetry.js"></script>
 <script type="module" src="/assets/offline-boot.js"></script>
-<script type="module" src="/assets/selectionway-test.js"></script>
+<script type="module" src="/assets/selectionway-test.js?v=3"></script>
 </body>
 </html>

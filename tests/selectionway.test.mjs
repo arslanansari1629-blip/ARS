@@ -31,6 +31,8 @@ test("Selection Way ships in TEST MODE only: page exists, landing stays Coming S
   assert.match(page, /id="swView"/, "test page renders the native catalogue");
   assert.match(page, /id="swVideo"/, "test page has its own player");
   assert.match(page, /selectionway-test\.js/, "test page loads the native client");
+  assert.match(page, /vendor\/hls\.min\.js/, "player must use the site-owned HLS engine, not a CDN");
+  assert.doesNotMatch(page, /shell\.mjs/, "test page stays isolated from the app shell/splash while testing");
 
   const home = await read("public/index.html");
   assert.doesNotMatch(home, /selectionway-test|data-platform="selectionway"/, "landing must not link the test platform");
