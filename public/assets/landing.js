@@ -61,39 +61,15 @@ const fmtK = (n) =>
   });
 })();
 
-/* ---- coming-soon platform selection ----
-   One pick per device, saved locally (no account, no upload): the
-   selected card wears a check + brand ring, the status line names it,
-   and re-selecting another card simply moves the pick. */
+/* ---- Selection Way live count (it graduated from Coming Soon) ---- */
 (() => {
-  const grid = document.querySelector("#soonGrid");
-  if (!grid) return;
-  const cards = [...grid.querySelectorAll("[data-soon]")];
-  const status = document.querySelector("#soonStatus");
-  const KEY = "ars:soon:selected";
-  const paint = (pick) => {
-    cards.forEach((card) => {
-      const on = card.dataset.soon === pick;
-      card.classList.toggle("selected", on);
-      card.setAttribute("aria-checked", on ? "true" : "false");
-      const cta = card.querySelector(".soon-select");
-      if (cta) cta.textContent = on ? "✓ Selected — launch par milte hain" : "Select — mujhe ye chahiye";
-    });
-    if (status) {
-      const picked = cards.find((c) => c.dataset.soon === pick);
-      status.textContent = picked
-        ? `✓ Tumne ${picked.querySelector(".soon-name")?.textContent || pick} select kiya — launch hote hi yahi section LIVE ho jayega.`
-        : "Abhi kuch select nahi hai — neeche wale card ko select karo 👇";
-    }
-  };
-  let saved = null;
-  try { saved = localStorage.getItem(KEY); } catch { saved = null; }
-  paint(saved && cards.some((c) => c.dataset.soon === saved) ? saved : null);
-  cards.forEach((card) => {
-    card.addEventListener("click", () => {
-      const pick = card.dataset.soon;
-      try { localStorage.setItem(KEY, pick); } catch { /* private mode: selection still paints */ }
-      paint(pick);
-    });
-  });
+  fetch("/api/selectionway?view=batches", { headers: { Accept: "application/json" } })
+    .then((r) => r.json())
+    .then((d) => {
+      const total = d?.total || (Array.isArray(d?.items) ? d.items.length : 0);
+      if (!(total > 0)) return;
+      const el = document.querySelector("#platformSwCount");
+      if (el) el.textContent = String(total);
+    })
+    .catch(() => { /* the printed fallback stays */ });
 })();

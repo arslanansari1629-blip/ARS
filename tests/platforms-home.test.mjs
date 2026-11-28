@@ -87,26 +87,16 @@ test("Vidyakul is live: a linked landing card and a native platform page", async
   assert.doesNotMatch(vk, /Coming Soon|vkFrame|vidyakul-app|<iframe/, "the live page must not be parked or embed the mirror");
 });
 
-test("Coming Soon section: logo cards with a working platform selection", async () => {
+test("Selection Way graduated: live landing card, Coming Soon section retired", async () => {
   const page = await read("public/index.html");
-  assert.match(page, /id="comingSoon"/, "coming-soon section is missing");
-  assert.match(page, /id="soonGrid"/, "selection grid is missing");
-  // One selectable teaser card wearing the owner-supplied logo — the
-  // earlier four guessed platforms (Unacademy/Vedantu/BYJU'S/Aakash)
-  // were removed on request.
-  assert.match(page, /data-soon="coming-next"/, "coming-next selectable card is missing");
-  assert.match(page, /\/assets\/platforms\/coming-next\.png/, "coming-soon logo must be a local asset");
-  await access(new URL("../public/assets/platforms/coming-next.png", import.meta.url));
-  for (const gone of ["data-soon=\"Unacademy\"", "data-soon=\"vedantu\"", "data-soon=\"byjus\"", "data-soon=\"aakash\""]) {
-    assert.doesNotMatch(page, new RegExp(gone), `removed teaser ${gone} must stay gone`);
-  }
-  assert.match(page, /id="soonStatus"/, "selection status line is missing");
+  assert.doesNotMatch(page, /id="comingSoon"|data-soon=/, "coming-soon section must be retired once the platform is live");
+  assert.match(page, /data-status="live" data-platform="selectionway"/, "Selection Way must be a LIVE card");
+  assert.match(page, /href="\/selectionway"/, "card must link to the platform page");
+  assert.match(page, /\/assets\/platforms\/selectionway\.png/, "Selection Way logo must be a local asset");
+  await access(new URL("../public/assets/platforms/selectionway.png", import.meta.url));
   const js = await read("public/assets/landing.js");
-  assert.match(js, /ars:soon:selected/, "selection must persist on the device");
-  assert.match(js, /data-soon/, "selection wiring is missing");
-  const css = await read("public/assets/home-landing.css");
-  assert.match(css, /\.soon-card\.selected/, "selected card state missing");
-  assert.match(css, /\.soon-logo img\s*\{[^}]*object-fit: contain/, "logos must not be cropped");
+  assert.match(js, /platformSwCount/, "Selection Way count wiring is missing");
+  assert.match(js, /\/api\/selectionway\?view=batches/, "Selection Way count must come from its live catalogue");
 });
 
 test("landing content never depends on animation or JS to be visible, and counts/filter are garnish", async () => {

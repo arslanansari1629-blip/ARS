@@ -236,3 +236,6 @@ html[data-perf="lite"] .platform-card:hover, html[data-perf="lite"] .nh-batch:ho
 }
 html[data-perf="lite"] .soon-card { transition: none; }
 html[data-perf="lite"] .soon-card:hover { transform: none; }
+
+.platform-card[data-platform="selectionway"]::before { background: linear-gradient(90deg, #14532d, #22c55e); }
+.platform-card[data-platform="selectionway"]:hover .platform-open { background: #15803d; }

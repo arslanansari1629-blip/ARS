@@ -24,21 +24,22 @@ test("Selection Way batch + class normalisers keep the honest fields", () => {
   assert.equal("classLink" in c, false, "slim classes must not leak stream URLs; play resolves them");
 });
 
-test("Selection Way ships in TEST MODE only: page exists, landing stays Coming Soon", async () => {
-  const page = await read("public/selectionway-test.html");
-  assert.match(page, /TEST MODE/, "test page must wear its test banner");
-  assert.match(page, /noindex/, "test page must stay out of indexes");
-  assert.match(page, /id="swView"/, "test page renders the native catalogue");
-  assert.match(page, /id="swVideo"/, "test page has its own player");
-  assert.match(page, /selectionway-test\.js/, "test page loads the native client");
+test("Selection Way is LIVE: page exists and the landing links it as a live platform", async () => {
+  const page = await read("public/selectionway.html");
+  assert.doesNotMatch(page, /TEST MODE|noindex/, "the live page must not wear test marks");
+  assert.match(page, /id="swView"/, "live page renders the native catalogue");
+  assert.match(page, /id="swVideo"/, "live page has its own player");
+  assert.match(page, /selectionway\.js/, "live page loads the native client");
   assert.match(page, /vendor\/hls\.min\.js/, "player must use the site-owned HLS engine, not a CDN");
-  assert.doesNotMatch(page, /shell\.mjs/, "test page stays isolated from the app shell/splash while testing");
+  assert.match(page, /\/assets\/platforms\/selectionway\.png/, "live page wears the Selection Way logo");
 
   const home = await read("public/index.html");
-  assert.doesNotMatch(home, /selectionway-test|data-platform="selectionway"/, "landing must not link the test platform");
-  assert.match(home, /data-soon="coming-next"/, "landing card must stay Coming Soon until the operator says live");
+  assert.match(home, /href="\/selectionway"[^>]*data-platform="selectionway"|data-platform="selectionway"/, "landing must carry the Selection Way card");
+  assert.match(home, /data-status="live" data-platform="selectionway"/, "Selection Way card must be LIVE");
+  assert.doesNotMatch(home, /id="comingSoon"|data-soon=/, "the Coming Soon section must be gone once live");
 
-  const js = await read("public/assets/selectionway-test.js");
+  const js = await read("public/assets/selectionway.js");
+  assert.match(js, /b\.banner \|\| b\.facultyImage/, "batch cards must fall back to the faculty image, never a blank tile");
   assert.match(js, /\/api\/selectionway\?view=batches/, "client must read the batches view");
   assert.match(js, /\/api\/selectionway\?view=play/, "client must resolve playback through the play view");
   assert.match(js, /view=proxy/, "playback must ride the CORS stream proxy, not the raw CDN");
@@ -49,5 +50,5 @@ test("Selection Way ships in TEST MODE only: page exists, landing stays Coming S
   assert.match(lib, /view=proxy|swProxy/, "stream proxy must exist");
   assert.match(lib, /endsWith\("\.hranker\.com"\)/, "proxy must stay confined to the platform CDNs");
   assert.ok(SW_SAMPLE_BATCH.length >= 20, "the operator's sample batch id is pinned");
-  await access(new URL("../public/assets/platforms/coming-next.png", import.meta.url));
+  await access(new URL("../public/assets/platforms/selectionway.png", import.meta.url));
 });

@@ -55,8 +55,9 @@ function batchCard(b) {
   if (b.isRecorded) meta.push("Recorded");
   if (b.isFree) meta.push("Free");
   const price = b.discountPrice > 0 ? "₹" + b.discountPrice : (b.isFree ? "Free" : "");
+  const img = b.banner || b.facultyImage || "/assets/platforms/selectionway.png";
   return '<a class="sw-card" href="#/batch/' + encodeURIComponent(b.id) + '">' +
-    (b.banner ? '<img loading="lazy" src="' + esc(b.banner) + '" alt="" />' : "") +
+    '<img loading="lazy" src="' + esc(img) + '" alt="" onerror="this.onerror=null;this.src=&quot;/assets/platforms/selectionway.png&quot;" />' +
     "<h3>" + esc(b.title) + "</h3>" +
     (b.shortDescription ? "<p>" + esc(b.shortDescription) + "</p>" : "") +
     '<div class="sw-meta">' + meta.map((m) => "<span>" + m + "</span>").join("") + (price ? "<span>" + esc(price) + "</span>" : "") + "</div>" +

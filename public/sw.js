@@ -31,7 +31,7 @@
    module with no way to notice: the deploy succeeds, the file on the server is
    new, and the browser never asks for it again. That is what "I fixed it but you
    still see the old behaviour" looks like — twice, in this project's history. */
-const VERSION = "arsvibe-v60";
+const VERSION = "arsvibe-v61";
 const SHELL_CACHE = `${VERSION}-shell`;
 const PAGE_CACHE = `${VERSION}-pages`;
 const FILE_CACHE = `${VERSION}-files`;
@@ -63,6 +63,8 @@ const SHELL_ASSETS = [
   "/assets/ntwatch.css",
   "/assets/vidyakul-native.js",
   "/assets/vidyakul-native.css",
+  "/assets/selectionway.js",
+  "/assets/selectionway.css",
   "/assets/logo.svg",
   "/assets/icon.svg",
   // The fallback page has to be here, not merely cached when someone happens to
