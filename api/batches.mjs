@@ -79,7 +79,10 @@ export default async function handler(req, res) {
   // store the batches the shipped index predates (catalog-sync.mjs).
   if (allParams.sync) {
     try {
-      return json(res, 200, await syncCatalogExtras({ from: allParams.from, count: allParams.count }), 0);
+      const proto = String(req.headers["x-forwarded-proto"] || "https").split(",")[0].trim();
+      const host = req.headers["x-forwarded-host"] || req.headers.host || "";
+      const origin = host ? `${proto}://${host}` : "";
+      return json(res, 200, await syncCatalogExtras({ from: allParams.from, count: allParams.count, origin }), 0);
     } catch (err) {
       return json(res, 502, { success: false, error: err?.message || "sync failed" });
     }
