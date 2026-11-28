@@ -13,6 +13,7 @@ import {
 import { allenApi } from "../lib/allen.mjs";
 import { nextTopperApi } from "../lib/nexttopper.mjs";
 import { vidyakulApi } from "../lib/vidyakul.mjs";
+import { syncCatalogExtras } from "../lib/catalog-sync.mjs";
 import { selectionWayApi } from "../lib/selectionway.mjs";
 
 /**
@@ -74,6 +75,16 @@ export default async function handler(req, res) {
   if (allParams.action === "vidyakul") return vidyakulApi(req, res, allParams);
   if (allParams.action === "selectionway") return selectionWayApi(req, res, allParams);
 
+  // Catalogue extras sweep: walk a slice of the live upstream and
+  // store the batches the shipped index predates (catalog-sync.mjs).
+  if (allParams.sync) {
+    try {
+      return json(res, 200, await syncCatalogExtras({ from: allParams.from, count: allParams.count }), 0);
+    } catch (err) {
+      return json(res, 502, { success: false, error: err?.message || "sync failed" });
+    }
+  }
+
   const { page, search, q, pageSize, lang, price, sort, facets } = allParams;
 
   // `?q=` is the short form bookmarks, the search box and the reference site all
@@ -111,6 +122,27 @@ export default async function handler(req, res) {
         const upstream = await searchCatalog(term);
         if (!upstream.ok) return proxyFallback(res, upstream);
         out = { ...upstream, source: "upstream" };
+      } else if (term) {
+        /* The shipped index is a snapshot: batches the upstream added
+           after it was taken are invisible locally even though their
+           pages open fine. Merge the upstream search hits the index
+           does not carry (deduped by id) so a live batch is always
+           findable; upstream trouble stays silent, local wins ties. */
+        try {
+          const up = await searchCatalog(term, 40);
+          if (up.ok && up.batches.length) {
+            const seen = new Set(out.batches.map((b) => b.id));
+            const extra = up.batches.filter((b) => !seen.has(b.id));
+            if (extra.length) {
+              out = {
+                ...out,
+                batches: [...out.batches, ...extra].slice(0, 120),
+                total: (out.total || out.batches.length) + extra.length,
+                upstreamMerged: extra.length,
+              };
+            }
+          }
+        } catch { /* local results already answer the search */ }
       }
 
       return json(
