@@ -192,3 +192,33 @@ html[data-perf="lite"] .sw-toolbar { backdrop-filter: none; -webkit-backdrop-fil
 .sw-topic-body { display: grid; gap: 10px; padding: 10px 2px 4px; }
 .sw-topic-body[hidden] { display: none; }
 .sw-diag { margin: 14px 0 30px; font-size: 12px; font-weight: 700; color: var(--ink-3); }
+
+/* ---- Selection Way upgrade: hero + premium cards ---- */
+.sw-eyebrow {
+  display: inline-flex; align-items: center; gap: 7px; margin-bottom: 10px;
+  font-size: 10.5px; font-weight: 850; letter-spacing: 0.12em; text-transform: uppercase;
+  color: #15803d; background: #f0fdf4; border: 1px solid #bbf7d0; padding: 5px 11px; border-radius: 999px;
+}
+.sw-eyebrow .pulse { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; display: inline-block; }
+.sw-feats { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.sw-feat {
+  font-size: 12px; font-weight: 700; color: var(--ink-2);
+  background: var(--card); border: 1.5px solid var(--hair-2); border-radius: 999px; padding: 7px 13px;
+  box-shadow: var(--lift-1);
+}
+.sw-thumb { position: relative; display: block; border-radius: 13px; overflow: hidden; }
+.sw-thumb img { width: 100%; height: 138px; object-fit: cover; display: block; }
+.sw-badges { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; justify-content: space-between; gap: 6px; pointer-events: none; }
+.sw-badge {
+  font-size: 10px; font-weight: 850; letter-spacing: 0.08em; text-transform: uppercase;
+  background: rgba(255, 255, 255, 0.92); color: #14532d; border-radius: 999px; padding: 4px 9px;
+}
+.sw-badge-cat { background: rgba(20, 83, 45, 0.88); color: #dcfce7; }
+.sw-badge-live { background: #dc2626; color: #fff; }
+.sw-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
+.sw-faculty { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 700; color: var(--ink-2); margin-top: 0; }
+.sw-faculty img { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; border: 2px solid #bbf7d0; }
+.sw-price { font-size: 13px; color: var(--ink-3); white-space: nowrap; }
+.sw-price-now { font-size: 16px; font-weight: 850; color: #15803d; }
+.sw-highlights { margin-top: 10px; }
+.sw-highlights span { background: #f0fdf4 !important; color: #15803d !important; }

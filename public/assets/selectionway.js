@@ -49,20 +49,26 @@ function paintStats(patch) {
 
 function batchCard(b) {
   const meta = [];
-  if (b.mainCategory) meta.push(esc(b.mainCategory));
   if (b.classesCount) meta.push(b.classesCount + " classes");
-  if (b.isLive) meta.push("Live");
-  if (b.isRecorded) meta.push("Recorded");
-  if (b.isFree) meta.push("Free");
-  const price = b.discountPrice > 0 ? "₹" + b.discountPrice : (b.isFree ? "Free" : "");
+  if (b.topicsCount) meta.push(b.topicsCount + " topics");
+  if (b.validity) meta.push("⏳ " + b.validity);
   const img = b.banner || b.facultyImage || "/assets/platforms/selectionway.png";
+  const price = b.discountPrice > 0
+    ? '<span class="sw-price-now">₹' + b.discountPrice + "</span>" + (b.price > b.discountPrice ? " <s>₹" + b.price + "</s>" : "")
+    : (b.isFree ? '<span class="sw-price-now">Free</span>' : "");
+  const badge = b.isLive ? '<span class="sw-badge sw-badge-live">● LIVE</span>'
+    : (b.isRecorded ? '<span class="sw-badge">Recorded</span>' : (b.isFree ? '<span class="sw-badge">Free</span>' : ""));
   return '<a class="sw-card" href="#/batch/' + encodeURIComponent(b.id) + '">' +
-    '<img loading="lazy" src="' + esc(img) + '" alt="" onerror="this.onerror=null;this.src=&quot;/assets/platforms/selectionway.png&quot;" />' +
+    '<span class="sw-thumb"><img loading="lazy" src="' + esc(img) + '" alt="" onerror="this.onerror=null;this.src=&quot;/assets/platforms/selectionway.png&quot;" />' +
+    '<span class="sw-badges">' + (b.mainCategory ? '<span class="sw-badge sw-badge-cat">' + esc(b.mainCategory) + "</span>" : "") + badge + "</span></span>" +
     "<h3>" + esc(b.title) + "</h3>" +
     (b.shortDescription ? "<p>" + esc(b.shortDescription) + "</p>" : "") +
-    '<div class="sw-meta">' + meta.map((m) => "<span>" + m + "</span>").join("") + (price ? "<span>" + esc(price) + "</span>" : "") + "</div>" +
-    (b.facultyName ? '<p class="sw-faculty">👨‍🏫 ' + esc(b.facultyName) + "</p>" : "") +
-    '<span class="sw-cta">Let\'s Study →</span></a>';
+    '<div class="sw-meta">' + meta.map((m) => "<span>" + esc(m) + "</span>").join("") + "</div>" +
+    '<div class="sw-card-foot">' +
+    (b.facultyName ? '<span class="sw-faculty"><img loading="lazy" src="' + esc(b.facultyImage || "/assets/platforms/selectionway.png") + '" alt="" onerror="this.onerror=null;this.src=&quot;/assets/platforms/selectionway.png&quot;" /> ' + esc(b.facultyName) + "</span>" : "<span></span>") +
+    (price ? '<span class="sw-price">' + price + "</span>" : "") +
+    "</div>" +
+    "<span class=\"sw-cta\">Let's Study →</span></a>";
 }
 
 function renderHome() {
@@ -125,6 +131,7 @@ async function showBatch(batchId) {
     "<span>" + (data.totalClasses || 0) + " classes</span><span>" + (data.totalNotes || 0) + " notes</span>" +
     (c.validity ? "<span>" + esc(c.validity) + "</span>" : "") + "</div>" +
     (c.facultyName ? '<p class="sw-faculty">👨‍🏫 ' + esc(c.facultyName) + "</p>" : "") +
+    ((c.highlights && c.highlights.length) ? '<div class="sw-meta sw-highlights">' + c.highlights.slice(0, 6).map((h) => "<span>✓ " + esc(h) + "</span>").join("") + "</div>" : "") +
     "</div></div>";
   html += '<div class="sw-toolbar"><input id="swClassFilter" type="search" placeholder="Filter lectures in this batch…" aria-label="Filter lectures" /></div><div id="swTopics">';
   html += topicsHtml("");
