@@ -204,57 +204,253 @@ function bindWatch() {
 
 function stopPlayer() {
   try { video.pause(); } catch { /* noop */ }
+  stopEngine();
+  stopStallWatch();
+  playSources = [];
+  sourceIndex = -1;
+}
+
+/* Tear down only the streaming engine (HLS instance / element src),
+   keeping the player sheet, position and source list intact — a
+   source switch must feel like a gear change, not a restart. */
+function stopEngine() {
   if (hls) { try { hls.destroy(); } catch { /* noop */ } hls = null; }
   video.removeAttribute("src");
   try { video.load(); } catch { /* noop */ }
 }
 
 const proxied = (u) => "/api/selectionway?view=proxy&url=" + encodeURIComponent(u);
+const isHlsUrl = (u) => /\.m3u8($|\?)/i.test(String(u || "").split("#")[0]);
 
-function setSource(url) {
-  stopPlayer();
-  if (!url) return;
-  url = proxied(url);
-  if (/\.m3u8($|\?)/i.test(url) && HlsCtor && HlsCtor.isSupported()) {
-    hls = new HlsCtor({ enableWorker: true });
-    hls.on(HlsCtor.Events.ERROR, (evt, data) => {
-      if (data && data.fatal) diag("⚠️ Stream error (" + (data.details || data.type || "network") + ") — Source badal kar MP4 try karo.");
-    });
-    hls.loadSource(url);
-    hls.attachMedia(video);
-  } else {
-    video.src = url;
+/* ---- immortal playback ------------------------------------------------
+   The old player attached HLS, called play() before the manifest
+   existed, and on a fatal error simply wrote a line into the diag
+   strip: the lecture "nahi chalta tha" and the student had to know
+   to change Source by hand. This engine instead treats every source
+   as one rung of a ladder — Auto HLS, then each MP4 quality — and
+   climbs down it on its own: network error → reload, media error →
+   recover, fatal → next source, stall → next source. A source that
+   plays clears the ladder; the student presses Watch once. */
+let playSources = [];
+let sourceIndex = -1;
+let currentClassId = "";
+let resumePos = 0;
+let hlsNetRetries = 0;
+let hlsMediaRetries = 0;
+let stallWatch = null;
+let lastPlayhead = -1;
+let lastSaveAt = 0;
+
+function playerStatus(msg) {
+  const el = document.getElementById("swPlayerStatus");
+  if (el) el.textContent = msg || "";
+}
+
+function tryPlay() {
+  const p = video.play();
+  if (p && p.catch) p.catch(() => { /* autoplay policy: the native controls still offer play */ });
+}
+
+function applyResume() {
+  if (resumePos > 5 && video.duration && Math.abs(video.currentTime - resumePos) > 2) {
+    try { video.currentTime = resumePos; } catch { /* too early */ }
   }
-  video.play().catch(() => {});
+}
+
+function startStallWatch() {
+  stopStallWatch();
+  lastPlayhead = video.currentTime || 0;
+  stallWatch = setInterval(() => {
+    if (player.hidden || video.paused || video.ended) { lastPlayhead = video.currentTime || 0; return; }
+    const now = video.currentTime || 0;
+    if (Math.abs(now - lastPlayhead) < 0.05 && video.readyState < 3) {
+      stopStallWatch();
+      diag("⚠️ Stream atak gaya — agla source try kar raha hu…");
+      switchSource(sourceIndex + 1, "Stream atak gaya");
+      return;
+    }
+    lastPlayhead = now;
+  }, 6000);
+}
+function stopStallWatch() { if (stallWatch) { clearInterval(stallWatch); stallWatch = null; } }
+
+function switchSource(i, why) {
+  if (!playSources.length) { playerStatus("Is lecture ka koi playable source nahi hai."); return; }
+  if (i >= playSources.length) {
+    sourceIndex = playSources.length - 1;
+    playerStatus("Saare sources try kar liye — net slow ho sakta hai. Thodi der baad play dabao, ya Source badal kar dekho.");
+    diag("⚠️ Saare sources fail — connection check karke play dabao.");
+    return;
+  }
+  sourceIndex = i;
+  if (sourceSel) sourceSel.value = String(i);
+  const o = playSources[i];
+  paintDownload(o);
+  playerStatus((why ? why + " — " : "") + o.label + " chala raha hu…");
+  attachSource(o);
+}
+
+function attachSource(o) {
+  stopEngine();
+  const url = proxied(o.url);
+  if (isHlsUrl(o.url)) {
+    const nativeHls = video.canPlayType && video.canPlayType("application/vnd.apple.mpegurl");
+    if (HlsCtor && HlsCtor.isSupported()) {
+      hlsNetRetries = 0;
+      hlsMediaRetries = 0;
+      hls = new HlsCtor({
+        enableWorker: true,
+        maxBufferLength: 120,
+        maxMaxBufferLength: 600,
+        fragLoadingMaxRetry: 6,
+        fragLoadingTimeOut: 10000,
+        manifestLoadingMaxRetry: 3,
+        levelLoadingMaxRetry: 4,
+        startLevel: -1,
+      });
+      hls.on(HlsCtor.Events.MANIFEST_PARSED, () => { applyResume(); tryPlay(); });
+      hls.on(HlsCtor.Events.ERROR, (evt, data) => {
+        if (!data || !data.fatal) return;
+        const type = data.type;
+        const Types = HlsCtor.ErrorTypes || {};
+        if (type === Types.NETWORK_ERROR && hlsNetRetries < 2) {
+          hlsNetRetries += 1;
+          playerStatus("Network atka — wahi stream dobara jod raha hu (" + hlsNetRetries + "/2)…");
+          try { hls.startLoad(); } catch { switchSource(sourceIndex + 1, "Stream jod nahi paya"); }
+          return;
+        }
+        if (type === Types.MEDIA_ERROR && hlsMediaRetries < 2) {
+          hlsMediaRetries += 1;
+          playerStatus("Video pipeline atki — theek kar raha hu (" + hlsMediaRetries + "/2)…");
+          try { hls.recoverMediaError(); } catch { switchSource(sourceIndex + 1, "Video pipeline theek nahi hui"); }
+          return;
+        }
+        diag("⚠️ " + o.label + " fail (" + (data.details || type || "error") + ") — agla source…");
+        switchSource(sourceIndex + 1, o.label + " nahi chala");
+      });
+      hls.attachMedia(video);
+      hls.loadSource(url);
+      return;
+    }
+    if (nativeHls) {
+      video.src = url;
+      video.addEventListener("canplay", function once() {
+        video.removeEventListener("canplay", once);
+        applyResume();
+        tryPlay();
+      });
+      return;
+    }
+    switchSource(sourceIndex + 1, "HLS is browser mein nahi chalta");
+    return;
+  }
+  video.src = url;
+  video.addEventListener("canplay", function once() {
+    video.removeEventListener("canplay", once);
+    applyResume();
+    tryPlay();
+  });
+}
+
+/* The element itself failing (a dead MP4, a native-HLS refusal) is
+   just another rung: move down the ladder instead of dying. HLS.js
+   errors are handled in its own listener, so this only acts when no
+   engine is attached. */
+video.addEventListener("error", () => {
+  if (player.hidden || hls || sourceIndex < 0) return;
+  if (!video.getAttribute("src")) return;
+  switchSource(sourceIndex + 1, "Ye source nahi chala");
+});
+video.addEventListener("waiting", () => { if (!player.hidden) playerStatus("Buffering…"); });
+video.addEventListener("playing", () => {
+  if (player.hidden) return;
+  playerStatus("");
+  diag("✅ Lecture chal raha hai — " + (playSources[sourceIndex] ? playSources[sourceIndex].label : ""));
+  startStallWatch();
+});
+video.addEventListener("timeupdate", () => {
+  if (!currentClassId) return;
+  const now = Date.now();
+  if (now - lastSaveAt < 5000) return;
+  lastSaveAt = now;
+  try {
+    if (video.duration && video.currentTime > 5 && video.currentTime < video.duration - 10) {
+      localStorage.setItem("swpos:" + currentClassId, String(Math.floor(video.currentTime)));
+    }
+  } catch { /* private mode */ }
+});
+video.addEventListener("ended", () => {
+  if (currentClassId) { try { localStorage.removeItem("swpos:" + currentClassId); } catch { /* noop */ } }
+  const nx = adjacentClass(1);
+  if (nx) { playerStatus("Lecture khatm — agla lecture chala raha hu…"); openPlayer(batchIdNow, nx); }
+});
+
+function flatVideoClasses() {
+  const out = [];
+  for (const t of batchTopics) for (const c of t.classes || []) if (c.hasVideo) out.push(c.id);
+  return out;
+}
+function adjacentClass(step) {
+  const flat = flatVideoClasses();
+  const at = flat.indexOf(currentClassId);
+  if (at < 0) return "";
+  return flat[at + step] || "";
+}
+function paintNav() {
+  const prev = document.getElementById("swPrevBtn");
+  const next = document.getElementById("swNextBtn");
+  if (prev) prev.disabled = !adjacentClass(-1);
+  if (next) next.disabled = !adjacentClass(1);
 }
 
 async function openPlayer(batchId, classId) {
   player.hidden = false;
+  currentClassId = classId;
   document.getElementById("swPlayerTitle").textContent = "Loading…";
   document.getElementById("swPlayerMeta").textContent = "";
   document.getElementById("swPdfs").innerHTML = "";
-  const data = await api("/api/selectionway?view=play&id=" + encodeURIComponent(batchId) + "&class=" + encodeURIComponent(classId));
+  playerStatus("Lecture load ho raha hai…");
+  paintNav();
+  let data;
+  try {
+    data = await api("/api/selectionway?view=play&id=" + encodeURIComponent(batchId) + "&class=" + encodeURIComponent(classId));
+  } catch (e) {
+    /* One silent retry with a cold cache: a failed play lookup used
+       to strand the sheet on "Loading…" forever. */
+    cache.delete("/api/selectionway?view=play&id=" + encodeURIComponent(batchId) + "&class=" + encodeURIComponent(classId));
+    try {
+      data = await api("/api/selectionway?view=play&id=" + encodeURIComponent(batchId) + "&class=" + encodeURIComponent(classId));
+    } catch (e2) {
+      playerStatus("Lecture load nahi hua — connection check karke Retry dabao.");
+      document.getElementById("swPlayerTitle").textContent = "Load fail ho gaya";
+      diag("⚠️ Play API fail: " + (e2.message || e2));
+      return;
+    }
+  }
   currentPlay = data;
   document.getElementById("swPlayerTitle").textContent = data.title || "Lecture";
   document.getElementById("swPlayerMeta").textContent = [data.topicName, data.teacherName].filter(Boolean).join(" · ");
+  try { resumePos = Number(localStorage.getItem("swpos:" + classId) || 0) || 0; } catch { resumePos = 0; }
+
   const opts = [];
-  const hlsUsable = (HlsCtor && HlsCtor.isSupported()) || video.canPlayType("application/vnd.apple.mpegurl");
-  if (data.classLink && (hlsUsable || !/\.m3u8($|\?)/i.test(data.classLink))) {
-    opts.push({ label: /\.m3u8($|\?)/i.test(data.classLink) ? "Auto (HLS)" : "Stream", url: data.classLink });
+  const canHls = (HlsCtor && HlsCtor.isSupported()) || (video.canPlayType && video.canPlayType("application/vnd.apple.mpegurl"));
+  if (data.classLink && (canHls || !isHlsUrl(data.classLink))) {
+    opts.push({ label: isHlsUrl(data.classLink) ? "Auto (HLS)" : "Stream", url: data.classLink });
   }
   for (const r of data.recordings || []) opts.push({ label: "MP4 " + (r.quality || ""), url: r.url });
-  if (!hlsUsable && opts.length > 1 && /\.mp4($|\?)/i.test(opts[0].url) === false) opts.reverse();
-  diag(opts.length ? "✅ Lecture ready — " + opts.length + " source available" : "⚠️ Is lecture ka koi playable source nahi mila");
+  playSources = opts;
   sourceSel.innerHTML = opts.map((o, i) => '<option value="' + i + '">' + esc(o.label) + "</option>").join("");
-  sourceSel.onchange = () => {
-    const o = opts[Number(sourceSel.value)] || opts[0];
-    paintDownload(o);
-    if (o) setSource(o.url);
-  };
-  paintDownload(opts[0]);
-  if (opts[0]) setSource(opts[0].url);
+  sourceSel.onchange = () => switchSource(Number(sourceSel.value), "Source badla");
+  if (!opts.length) {
+    playerStatus("Is lecture ka koi playable source nahi mila — thodi der baad phir try karo.");
+    diag("⚠️ Is lecture ka koi playable source nahi mila");
+    return;
+  }
+  diag("✅ Lecture ready — " + opts.length + " sources, pehla khud chalega" + (resumePos > 5 ? ", wahi se resume jahan chhoda tha" : ""));
+  switchSource(0, resumePos > 5 ? "Resume kar raha hu" : "");
   document.getElementById("swPdfs").innerHTML = (data.pdfs || []).map((p) =>
     '<a class="sw-pdf" href="' + esc(p.url) + '" target="_blank" rel="noopener">📄 ' + esc(p.name) + "</a>").join("");
+  paintNav();
 }
 
 function paintDownload(o) {
@@ -264,11 +460,18 @@ function paintDownload(o) {
 
 function closePlayer() {
   stopPlayer();
+  stopStallWatch();
   player.hidden = true;
   currentPlay = null;
+  currentClassId = "";
+  playerStatus("");
 }
 
 document.getElementById("swPlayerClose").addEventListener("click", closePlayer);
+document.getElementById("swPrevBtn").addEventListener("click", () => { const id = adjacentClass(-1); if (id) openPlayer(batchIdNow, id); });
+document.getElementById("swNextBtn").addEventListener("click", () => { const id = adjacentClass(1); if (id) openPlayer(batchIdNow, id); });
+document.getElementById("swBackBtn").addEventListener("click", () => { video.currentTime = Math.max(0, (video.currentTime || 0) - 10); });
+document.getElementById("swFwdBtn").addEventListener("click", () => { video.currentTime = (video.currentTime || 0) + 10; });
 player.addEventListener("click", (e) => { if (e.target === player) closePlayer(); });
 document.getElementById("swSpeed").addEventListener("change", (e) => { video.playbackRate = Number(e.target.value) || 1; });
 document.getElementById("swPip").addEventListener("click", () => { if (video.requestPictureInPicture) video.requestPictureInPicture().catch(() => {}); });

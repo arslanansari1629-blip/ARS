@@ -7,7 +7,7 @@
 <meta name="description" content="Browse Selection Way batches — SSC, Railway, Banking, Defence & Teaching lectures, recordings and class notes on ArsVibe." />
 <meta name="theme-color" content="#14532d" />
 <link rel="stylesheet" href="/assets/arsvibe.css" />
-<link rel="stylesheet" href="/assets/selectionway.css?v=2" />
+<link rel="stylesheet" href="/assets/selectionway.css?v=3" />
 <link rel="icon" href="/assets/icon.svg" type="image/svg+xml" />
 <link rel="apple-touch-icon" href="/assets/icon.png" />
 <link rel="manifest" href="/manifest.webmanifest" />
@@ -69,7 +69,12 @@
   <div class="sw-player-box">
     <button id="swPlayerClose" class="sw-player-close" aria-label="Close player">✕</button>
     <video id="swVideo" controls playsinline></video>
+    <p id="swPlayerStatus" class="sw-status" role="status" aria-live="polite"></p>
     <div class="sw-controls">
+      <button id="swPrevBtn" type="button" title="Previous lecture">⏮ Prev</button>
+      <button id="swBackBtn" type="button" title="Back 10 seconds">−10s</button>
+      <button id="swFwdBtn" type="button" title="Forward 10 seconds">+10s</button>
+      <button id="swNextBtn" type="button" title="Next lecture">Next ⏭</button>
       <label>Source / Quality
         <select id="swSource" aria-label="Video source"></select>
       </label>
@@ -99,6 +104,6 @@
 <script type="module" src="/assets/ui.js"></script>
 <script type="module" src="/assets/telemetry.js"></script>
 <script type="module" src="/assets/offline-boot.js"></script>
-<script type="module" src="/assets/selectionway.js?v=2"></script>
+<script type="module" src="/assets/selectionway.js?v=3"></script>
 </body>
 </html>

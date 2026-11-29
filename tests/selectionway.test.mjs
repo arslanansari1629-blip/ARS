@@ -57,3 +57,30 @@ test("Selection Way is LIVE: page exists and the landing links it as a live plat
   assert.ok(SW_SAMPLE_BATCH.length >= 20, "the operator's sample batch id is pinned");
   await access(new URL("../public/assets/platforms/selectionway.png", import.meta.url));
 });
+
+test("the player is immortal: auto source ladder, resume and prev/next", async () => {
+  const js = await read("public/assets/selectionway.js");
+  // Fatal HLS errors climb down to the MP4 rungs on their own instead
+  // of writing a line and dying (the "lectures nahi chal rahe" bug).
+  assert.match(js, /switchSource\(sourceIndex \+ 1/, "fatal errors must fall to the next source automatically");
+  assert.match(js, /recoverMediaError/, "media errors must be recovered before failing over");
+  assert.match(js, /hlsNetRetries < 2/, "network errors get bounded reloads before failover");
+  assert.match(js, /MANIFEST_PARSED/, "playback starts when the manifest is ready, not before it exists");
+  assert.match(js, /swpos:/, "position must persist so a lecture resumes where it was left");
+  assert.match(js, /adjacentClass/, "prev/next lecture navigation must exist");
+  assert.match(js, /startStallWatch/, "a silently stuck stream must be detected and moved on");
+  const page = await read("public/selectionway.html");
+  assert.match(page, /id="swPlayerStatus"/, "player must say what it is doing");
+  assert.match(page, /id="swNextBtn"/, "player must offer the next lecture");
+  const lib = await read("lib/selectionway.mjs");
+  assert.match(lib, /tries < 2/, "segment proxy must retry a transient CDN failure");
+});
+
+test("Unacademy waits in Coming Soon on the landing", async () => {
+  const home = await read("public/index.html");
+  assert.match(home, /data-status="soon" data-platform="unacademy"/, "Unacademy must be a Coming Soon card");
+  assert.match(home, /platform-soon-badge/, "the card must wear the Coming Soon badge");
+  assert.match(home, /\/assets\/platforms\/unacademy\.svg/, "Unacademy logo must be a local asset");
+  await access(new URL("../public/assets/platforms/unacademy.svg", import.meta.url));
+  assert.match(home, /data-pfilter="soon"/, "the Coming Soon filter chip must exist");
+});

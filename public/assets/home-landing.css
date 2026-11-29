@@ -109,6 +109,7 @@
 .platform-card.is-soon { cursor: default; }
 .platform-card.is-soon:hover { transform: none; border-color: #0d9488; box-shadow: 0 10px 30px rgba(13, 148, 136, 0.14); }
 .platform-card[data-platform="vidyakul"]:hover { border-color: #4f46e5; }
+.platform-card[data-platform="unacademy"]:hover { border-color: #08bd80; box-shadow: 0 10px 30px rgba(8, 189, 128, 0.16); }
 .platform-card[data-platform="vidyakul"]:hover .platform-open { background: #4338ca; }
 .platform-soon-badge {
   position: absolute; top: 14px; right: 14px; display: inline-flex; align-items: center; gap: 6px;
