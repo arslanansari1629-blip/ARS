@@ -80,7 +80,7 @@ test("Unacademy waits in Coming Soon on the landing", async () => {
   const home = await read("public/index.html");
   assert.match(home, /data-status="soon" data-platform="unacademy"/, "Unacademy must be a Coming Soon card");
   assert.match(home, /platform-soon-badge/, "the card must wear the Coming Soon badge");
-  assert.match(home, /\/assets\/platforms\/unacademy\.svg/, "Unacademy logo must be a local asset");
-  await access(new URL("../public/assets/platforms/unacademy.svg", import.meta.url));
+  assert.match(home, /unacademy\.png/, "Unacademy logo must be a local asset");
+  await access(new URL("../public/assets/platforms/unacademy.png", import.meta.url));
   assert.match(home, /data-pfilter="soon"/, "the Coming Soon filter chip must exist");
 });
