@@ -87,6 +87,21 @@ test("wave-four FX: choreography — cascades, count-ups, tilt, parallax", async
   assert.match(landing, /WAVE FOUR/, "the landing wave-four layer is missing");
 });
 
+test("wave-five FX: particle field, click bursts, decode headlines, marquee", async () => {
+  const css = await read("public/assets/arsvibe.css");
+  assert.match(css, /WAVE FIVE/, "the wave-five layer is missing");
+  assert.match(css, /ultra-particles/, "the ambient particle canvas regressed");
+  assert.match(css, /fx5-burst/, "the click starbursts regressed");
+  assert.match(css, /fx5-marquee/, "the kinetic marquee regressed");
+  assert.match(css, /fx5-hue/, "the aurora hue drift regressed");
+  assert.match(css, /data-perf="balanced"\] \.ultra-particles/, "particles must be ultra-tier only");
+  const ui = await read("public/assets/ui.js");
+  assert.match(ui, /ultra-particles/, "the particle engine never runs");
+  assert.match(ui, /fx5-scrambling/, "the headline decode regressed");
+  assert.match(ui, /el\.children\.length/, "decode must never touch structured headlines");
+  assert.match(ui, /ultra-marquee/, "the marquee is never built");
+});
+
 test("the manifest is an advanced PWA manifest", async () => {
   const manifest = JSON.parse(await read("public/manifest.webmanifest"));
   assert.ok(

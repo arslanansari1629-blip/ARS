@@ -292,6 +292,134 @@ if (fxFine && fxTier() === "ultra" && typeof requestAnimationFrame === "function
   }
 }
 
+/* ------------------- Ultra FX wave five: atmosphere & spectacle ------------------- */
+/*
+ * A drifting particle field over the aurora (canvas, ~40 motes,
+ * DPR-capped, one rAF loop the browser pauses with the tab),
+ * starbursts on every click, a decode-scramble the first time a
+ * plain headline scrolls into view (structured headlines with
+ * child markup are never touched, and the final frame restores
+ * the exact authored text), and the kinetic marquee under the
+ * home hero. Particles and bursts are ultra-tier only; everything
+ * sits behind fxFine like every wave before it.
+ */
+if (fxFine && fxTier() === "ultra" && typeof requestAnimationFrame === "function") {
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.className = "ultra-particles";
+    canvas.setAttribute("aria-hidden", "true");
+    document.body.appendChild(canvas);
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      const COLORS = ["124,58,237", "228,87,46", "245,158,11", "217,38,50"];
+      let W = 0, H = 0, motes = [];
+      const seed = () => {
+        const count = Math.min(42, Math.floor((W * H) / 45000));
+        motes = Array.from({ length: count }, () => ({
+          x: Math.random() * W,
+          y: Math.random() * H,
+          r: 0.6 + Math.random() * 1.7,
+          vy: -(0.08 + Math.random() * 0.3),
+          ph: Math.random() * Math.PI * 2,
+          sp: 0.004 + Math.random() * 0.01,
+          c: COLORS[Math.floor(Math.random() * COLORS.length)],
+          a: 0.25 + Math.random() * 0.45,
+        }));
+      };
+      const fit = () => {
+        const dpr = Math.min(1.5, window.devicePixelRatio || 1);
+        W = innerWidth; H = innerHeight;
+        canvas.width = Math.floor(W * dpr); canvas.height = Math.floor(H * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        seed();
+      };
+      fit();
+      window.addEventListener("resize", fit, { passive: true });
+      const drift = () => {
+        ctx.clearRect(0, 0, W, H);
+        for (const m of motes) {
+          m.ph += m.sp;
+          m.y += m.vy;
+          m.x += Math.sin(m.ph) * 0.22;
+          if (m.y < -6) { m.y = H + 6; m.x = Math.random() * W; }
+          const tw = 0.7 + Math.sin(m.ph * 2) * 0.3;
+          ctx.beginPath();
+          ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(${m.c}, ${(m.a * tw).toFixed(3)})`;
+          ctx.fill();
+        }
+        requestAnimationFrame(drift);
+      };
+      requestAnimationFrame(drift);
+    }
+  } catch { /* still air is fine too */ }
+
+  // Starburst wherever the pointer lands.
+  document.addEventListener("pointerdown", (e) => {
+    for (let i = 0; i < 7; i++) {
+      const s = document.createElement("span");
+      s.className = "ultra-burst";
+      const ang = (Math.PI * 2 * i) / 7 + Math.random() * 0.5;
+      const dist = 26 + Math.random() * 30;
+      s.style.left = `${e.clientX}px`; s.style.top = `${e.clientY}px`;
+      const size = 3 + Math.random() * 4;
+      s.style.width = s.style.height = `${size.toFixed(1)}px`;
+      s.style.setProperty("--bx", `${(Math.cos(ang) * dist).toFixed(0)}px`);
+      s.style.setProperty("--by", `${(Math.sin(ang) * dist).toFixed(0)}px`);
+      document.body.appendChild(s);
+      setTimeout(() => s.remove(), 680);
+    }
+  });
+}
+
+if (fxFine && typeof IntersectionObserver === "function") {
+  // Headline decode: glyphs resolve left-to-right into the real title.
+  const GLYPHS = "!<>-_\\/[]{}=+*^?#%@";
+  const heads = document.querySelectorAll("h1:not(.nh-title)");
+  if (heads.length) {
+    const hio = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        hio.unobserve(entry.target);
+        const el = entry.target;
+        if (el.children.length) continue;
+        const original = (el.textContent || "").trim();
+        if (original.length < 3 || original.length > 90 || el.dataset.fx5Done) continue;
+        el.dataset.fx5Done = "1";
+        el.classList.add("fx5-scrambling");
+        let frame = 0;
+        const timer = setInterval(() => {
+          frame += 1;
+          const solved = Math.floor(frame / 2);
+          let out = original.slice(0, solved);
+          for (let i = solved; i < original.length; i++) {
+            out += original[i] === " " ? " " : GLYPHS[Math.floor(Math.random() * GLYPHS.length)];
+          }
+          el.textContent = out;
+          if (solved >= original.length) {
+            clearInterval(timer);
+            el.textContent = original;
+            el.classList.remove("fx5-scrambling");
+          }
+        }, 28);
+      }
+    }, { threshold: 0.35 });
+    heads.forEach((el) => hio.observe(el));
+  }
+
+  // Kinetic marquee under the home hero (landing only, built once).
+  const hero = document.querySelector(".nh-hero");
+  if (hero && !document.querySelector(".ultra-marquee")) {
+    const items = ["Physics Wallah", "14,592 batches unlocked", "Allen", "Next Toppers", "Vidyakul", "Selection Way", "Lectures · Notes · DPPs", "Free forever — ₹0", "No sign-up"];
+    const group = items.map((t) => `<span><b>${t}</b></span><i>✦</i>`).join("");
+    const strip = document.createElement("div");
+    strip.className = "ultra-marquee";
+    strip.setAttribute("aria-hidden", "true");
+    strip.innerHTML = `<div class="ultra-marquee-track">${group}${group}</div>`;
+    hero.after(strip);
+  }
+}
+
 /* ----------------------------- command palette ---------------------------- */
 
 /**
