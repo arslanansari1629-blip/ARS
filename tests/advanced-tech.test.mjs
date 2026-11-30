@@ -34,6 +34,17 @@ test("the shell adapts the site's spectacle to the device", async () => {
   assert.match(css, /page-hidden/, "hidden tabs keep animating");
 });
 
+test("the Aurora Ultra skin skins the whole site and respects motion + perf tiers", async () => {
+  const css = await read("public/assets/arsvibe.css");
+  assert.match(css, /AURORA ULTRA/, "the ultra skin layer is missing");
+  assert.match(css, /prefers-reduced-motion: reduce/, "reduced-motion users still get the spectacle");
+  assert.match(css, /backdrop-filter: blur\(18px\)/, "glass chrome regressed");
+  const landing = await read("public/assets/home-landing.css");
+  assert.match(landing, /\.nh-title \{[\s\S]*background-clip: text/, "the hero headline lost its gradient");
+  // Platform brand gradients are pinned elsewhere; the skin must not recolor them.
+  assert.doesNotMatch(css + landing, /#4c1d95[^;]*--aurora/, "platform pigment leaked into the skin");
+});
+
 test("the manifest is an advanced PWA manifest", async () => {
   const manifest = JSON.parse(await read("public/manifest.webmanifest"));
   assert.ok(
