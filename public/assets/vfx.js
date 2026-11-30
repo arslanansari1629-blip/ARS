@@ -65,7 +65,7 @@
 
     /* ----------------------- particle system ----------------------- */
     const GRAV = 980;           // px/s^2 — real gravity, screen scale
-    let sparks = [], flames = [], embers = [], rings = [];
+    let sparks = [], flames = [], embers = [], rings = [], debris = [];
     let shake = 0, running = false, raf = 0, lastTs = 0, emberClock = 0;
 
     const burst = (power = 1) => {
@@ -87,6 +87,18 @@
           r: 16 + Math.random() * 34, life: 0, max: 0.45 + Math.random() * 0.5,
         });
       }
+      // Rubber debris: dark chunks torn off the tyres — they do NOT
+      // glow, so they render in the source-over pass, not additive.
+      for (let i = 0; i < 30 * power; i++) {
+        const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.4;
+        const sp = 200 + Math.random() * 520;
+        debris.push({
+          x: cx + (Math.random() - 0.5) * W * 0.26, y: floor,
+          vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+          r: 2 + Math.random() * 4.5, rot: Math.random() * 6.28,
+          vr: (Math.random() - 0.5) * 0.4, life: 0, max: 0.9 + Math.random() * 1.2,
+        });
+      }
       rings.push({ x: cx, y: floor - 4, r: 8, life: 0, max: 0.8 });
       shake = Math.min(16, 10 * power);
       hero.classList.add("fx-burning");
@@ -106,6 +118,25 @@
       ctx.fillStyle = "rgba(0,0,0,0.16)";
       ctx.fillRect(0, 0, W, H);
       ctx.globalCompositeOperation = "lighter";
+
+      // debris pass (occluding, so before the additive light show)
+      ctx.globalCompositeOperation = "source-over";
+      const dfloor = H - 4;
+      debris = debris.filter((p) => p.life < p.max);
+      for (const p of debris) {
+        p.life += dt;
+        p.vy += GRAV * dt;
+        p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr;
+        if (p.y > dfloor && p.vy > 0) { p.y = dfloor; p.vy = -p.vy * 0.38; p.vx *= 0.65; p.vr *= 0.6; }
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.globalAlpha = Math.min(1, (1 - p.life / p.max) * 1.8) * 0.85;
+        ctx.fillStyle = "#241a12";
+        ctx.fillRect(-p.r, -p.r * 0.6, p.r * 2, p.r * 1.2);
+        ctx.restore();
+      }
+      ctx.globalAlpha = 1;
 
       // camera shake decays like a real rig settling
       if (shake > 0.15) {

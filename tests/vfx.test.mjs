@@ -49,6 +49,19 @@ test("the post stack is CSS, gated for lite and reduced motion", () => {
 });
 
 test("the service worker ships wave ten to returning readers", () => {
-  assert.match(sw, /arsvibe-v82/, "cached-asset changes must bump the SW version");
+  assert.match(sw, /arsvibe-v83/, "cached-asset changes must bump the SW version");
   assert.match(sw, /"\/assets\/vfx\.js"/, "vfx module must be pre-cached in the shell");
+});
+
+test("wave eleven: real textured smoke, debris and the apex post stack", () => {
+  assert.match(ign, /makePuff/, "smoke puffs must be baked fractal textures, not soap gradients");
+  assert.match(ign, /wheel = Math\.random\(\) < 0\.5 \? 0\.3 : 0\.7/, "burnout smoke must erupt from both tyres");
+  assert.match(ign, /p\.rot \+= p\.vr/, "smoke puffs must rotate as they billow");
+  assert.match(ign, /sort\(\(a, b\) => a\.r - b\.r\)/, "smoke renders back-to-front so it occludes like the real thing");
+  assert.match(vfx, /debris/, "rubber debris must fly on the burnout");
+  assert.match(vfx, /Rubber debris/, "debris is the occluding pass, not additive light");
+  assert.match(html, /vfx-groundglow/, "the fire's ground reflection is missing");
+  assert.match(html, /vfx-flash/, "launch flash is missing");
+  assert.match(css, /\.nh-hero\.fx-burning \.nh-title \{ animation: vfx-rgb/, "title needs chromatic aberration while the tyres burn");
+  assert.match(css, /@keyframes vfx-flash/, "flash keyframes missing");
 });

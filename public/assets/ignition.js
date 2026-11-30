@@ -74,16 +74,37 @@
     };
     setGauge(900, 0);
 
-    /* ---------------- fluid smoke canvas ----------------
-       Buoyant particles advected through a cheap curl field:
-       angle = sin(x·a + t)·π + cos(y·b − t)·π — good enough to swirl
-       like tyre smoke in a crosswind. Burnout mode supercharges the
-       emitter; idle mode keeps a lazy wisp so the hero feels alive. */
+    /* ---------------- REAL SMOKE (fluid dynamics) ----------------
+       Tyre smoke the way VFX houses fake it: fractal puff textures
+       (a dozen blurred blobs baked into sprites, so every particle
+       has irregular, lit edges instead of a soap-bubble gradient),
+       each puff rotating, expanding and thinning as it rides a
+       curl-ish flow field with wind and buoyancy. Idle the hero
+       breathes a lazy wisp; on burnout two wheel plumes (left and
+       right tyre) erupt, warm-lit from the exhaust below, then cool
+       to grey as they billow up and roll over. */
     let smokeBoost = 0;
     const canvas = $("fx9Smoke");
     if (canvas && !reduceMotion && !lite) {
       const ctx = canvas.getContext("2d");
       const hero = canvas.parentElement;
+      const makePuff = (warm) => {
+        const c = document.createElement("canvas");
+        c.width = c.height = 128;
+        const g = c.getContext("2d");
+        for (let i = 0; i < 16; i++) {
+          const bx = 24 + Math.random() * 80, by = 24 + Math.random() * 80;
+          const br = 13 + Math.random() * 27;
+          const grad = g.createRadialGradient(bx, by, 0, bx, by, br);
+          const tone = warm ? "235,190,150" : "226,222,216";
+          grad.addColorStop(0, `rgba(${tone},${0.16 + Math.random() * 0.15})`);
+          grad.addColorStop(1, `rgba(${tone},0)`);
+          g.fillStyle = grad;
+          g.fillRect(0, 0, 128, 128);
+        }
+        return c;
+      };
+      const PUFFS = [makePuff(false), makePuff(false), makePuff(true), makePuff(true)];
       let W = 0, H = 0, parts = [], raf = 0, running = false, last = 0;
       const resize = () => {
         const r = hero.getBoundingClientRect();
@@ -92,16 +113,21 @@
       };
       resize();
       addEventListener("resize", resize, { passive: true });
-      const spawn = (burst) => ({
-        x: W * (0.5 + (Math.random() - 0.5) * (burst ? 0.34 : 0.1)),
-        y: H - 8 - Math.random() * 26,
-        vx: (Math.random() - 0.5) * (burst ? 2.6 : 0.5),
-        vy: -(0.6 + Math.random() * (burst ? 2.2 : 0.9)),
-        r: (burst ? 10 : 6) + Math.random() * 20,
-        a: burst ? 0.32 : 0.16,
-        life: 0, max: 140 + Math.random() * 130,
-        hue: 28 + Math.random() * 18,
-      });
+      const spawn = (burst) => {
+        // Two tyres do the burning: plumes anchor at 30% and 70%.
+        const wheel = Math.random() < 0.5 ? 0.3 : 0.7;
+        return {
+          x: burst ? W * wheel + (Math.random() - 0.5) * 60 : W * (0.5 + (Math.random() - 0.5) * 0.12),
+          y: H - 6 - Math.random() * (burst ? 14 : 22),
+          vx: (Math.random() - 0.5) * (burst ? 1.5 : 0.4) + (burst ? (wheel === 0.3 ? -0.5 : 0.5) : 0),
+          vy: -(0.35 + Math.random() * (burst ? 1.5 : 0.7)),
+          r: (burst ? 22 : 12) + Math.random() * 26,
+          rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * (burst ? 0.02 : 0.008),
+          life: 0, max: 130 + Math.random() * 140,
+          tex: PUFFS[Math.floor(Math.random() * (burst ? 4 : 2))],
+          dense: burst ? 0.5 : 0.17,
+        };
+      };
       const step = (now) => {
         if (!running) return;
         raf = requestAnimationFrame(step);
@@ -109,25 +135,31 @@
         if (now - last < 33) return; // ~30fps is plenty for smoke
         last = now;
         ctx.clearRect(0, 0, W, H);
-        const want = smokeBoost > 0.05 ? 110 : 34;
-        while (parts.length < want) parts.push(spawn(smokeBoost > 0.05));
-        parts = parts.filter((p) => p.life < p.max && p.y > -60);
+        const burst = smokeBoost > 0.05;
+        const want = burst ? 165 : 30;
+        while (parts.length < want) parts.push(spawn(burst));
+        parts = parts.filter((p) => p.life < p.max && p.y > -90);
+        // Back-to-front so nearer puffs occlude: real smoke hides.
+        parts.sort((a, b) => a.r - b.r);
         for (const p of parts) {
           p.life++;
-          const ang = Math.sin(p.x * 0.006 + t * 0.7) * 1.9 + Math.cos(p.y * 0.008 - t * 0.5) * 1.9;
-          p.vx += Math.cos(ang) * 0.055 + smokeBoost * Math.sin(t * 9 + p.y * 0.02) * 0.05;
-          p.vy += Math.sin(ang) * 0.03 - 0.028; // buoyancy wins, smoke rises
-          p.vx *= 0.985; p.vy *= 0.99;
-          p.x += p.vx * (1 + smokeBoost); p.y += p.vy * (1 + smokeBoost * 0.6);
-          p.r += 0.55 + smokeBoost * 0.8;
+          const ang = Math.sin(p.x * 0.005 + t * 0.6) * 2.1 + Math.cos(p.y * 0.007 - t * 0.45) * 2.1;
+          p.vx += Math.cos(ang) * 0.05 + 0.012;               // crosswind, +x drift
+          p.vy += Math.sin(ang) * 0.028 - 0.03;               // buoyancy wins, smoke rises
+          p.vx *= 0.986; p.vy *= 0.99;
+          p.x += p.vx * (1 + smokeBoost * 0.7); p.y += p.vy;
+          p.r += 0.6 + smokeBoost * 0.9 + p.life * 0.004;     // billow: growth accelerates
+          p.rot += p.vr * (1 + smokeBoost);
           const fade = Math.sin(Math.min(1, p.life / p.max) * Math.PI);
-          const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r);
-          g.addColorStop(0, `hsla(${p.hue}, 24%, 62%, ${(p.a * fade).toFixed(3)})`);
-          g.addColorStop(1, "hsla(30, 20%, 60%, 0)");
-          ctx.fillStyle = g;
-          ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.2832); ctx.fill();
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.globalAlpha = Math.min(0.85, p.dense * fade * 1.6);
+          ctx.drawImage(p.tex, -p.r, -p.r, p.r * 2, p.r * 2);
+          ctx.restore();
         }
-        smokeBoost = Math.max(0, smokeBoost - 0.006);
+        ctx.globalAlpha = 1;
+        smokeBoost = Math.max(0, smokeBoost - 0.005);
       };
       const io = new IntersectionObserver((es) => {
         for (const e of es) {

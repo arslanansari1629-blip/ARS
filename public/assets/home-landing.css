@@ -451,3 +451,24 @@ html[data-perf="lite"] .fx9-smoke, html[data-perf="lite"] .fx9-orbit, html[data-
 .nh-hero { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .vfx-grain { animation: none; } .vfx-canvas, .vfx-flare { display: none; } }
 html[data-perf="lite"] .vfx-canvas, html[data-perf="lite"] .vfx-flare, html[data-perf="lite"] .vfx-grain { display: none; }
+
+/* ---- AURORA ULTRA FX — WAVE ELEVEN: APEX VFX (landing) ----
+   Burnout cinema, second unit: a launch flash, the fire's reflection
+   pooling on the ground, and an RGB-split (chromatic aberration) on
+   the hero title while the tyres burn. The real textured smoke and
+   rubber debris live in the JS engines (ignition.js / vfx.js). */
+.vfx-flash { position: absolute; inset: 0; pointer-events: none; z-index: 3; opacity: 0; background: radial-gradient(circle at 50% 88%, rgba(255, 236, 200, 0.95), rgba(255, 170, 80, 0.45) 34%, transparent 68%); }
+.nh-hero.fx-burning .vfx-flash { animation: vfx-flash 0.85s ease-out; }
+@keyframes vfx-flash { 0% { opacity: 0; } 12% { opacity: 1; } 100% { opacity: 0; } }
+.vfx-groundglow { position: absolute; left: 12%; right: 12%; bottom: -30px; height: 130px; pointer-events: none; z-index: 1; opacity: 0.35; background: radial-gradient(ellipse 60% 100% at 50% 100%, rgba(255, 150, 60, 0.5), rgba(255, 110, 40, 0.18) 55%, transparent 75%); filter: blur(6px); }
+.nh-hero.fx-burning .vfx-groundglow { animation: vfx-ground 3.6s ease-in-out; }
+@keyframes vfx-ground { 0% { opacity: 0.35; transform: scaleX(0.7); } 18% { opacity: 1; transform: scaleX(1.12); } 70% { opacity: 0.85; } 100% { opacity: 0.35; transform: scaleX(1); } }
+.nh-hero.fx-burning .nh-title { animation: vfx-rgb 0.6s steps(2) 3; }
+@keyframes vfx-rgb {
+  0% { text-shadow: 3px 0 rgba(255, 40, 60, 0.55), -3px 0 rgba(40, 200, 255, 0.55); }
+  50% { text-shadow: -4px 0 rgba(255, 40, 60, 0.6), 4px 0 rgba(40, 200, 255, 0.6); }
+  100% { text-shadow: 2px 0 rgba(255, 40, 60, 0.4), -2px 0 rgba(40, 200, 255, 0.4); }
+}
+.nh-hero.fx-burning .fx9-hud { box-shadow: 0 0 44px -6px rgba(255, 130, 40, 0.55), var(--lift-2); }
+@media (prefers-reduced-motion: reduce) { .vfx-flash, .vfx-groundglow { display: none; } .nh-hero.fx-burning .nh-title { animation: none; } }
+html[data-perf="lite"] .vfx-flash, html[data-perf="lite"] .vfx-groundglow { display: none; }
