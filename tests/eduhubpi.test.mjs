@@ -68,6 +68,22 @@ test("a refusal returns null and is negative-cached briefly", async () => {
   assert.equal(calls.length, before, "second ask inside the negative window must not fetch");
 });
 
+test("title and poster ride along on the resolve ask", async () => {
+  const calls = stubFetch(async () =>
+    new Response(
+      JSON.stringify({ ok: true, playback_url: "https://x/stream?u=a", expires_at: 1796052802 }),
+      { status: 200, headers: { "content-type": "application/json" } }
+    )
+  );
+  await resolveViaEduHubPi("69dce295b4ecb06768828342", BID, {
+    force: true,
+    title: "Real Numbers 04",
+    poster: "https://static.pw.live/x.png",
+  });
+  assert.match(calls[0], /title=Real\+Numbers\+04/);
+  assert.match(calls[0], /poster=https/);
+});
+
 test("non-PW ids never reach the lane", async () => {
   const calls = stubFetch(async () => new Response("{}", { status: 200 }));
   assert.equal(await resolveViaEduHubPi("not-an-id", BID), null);

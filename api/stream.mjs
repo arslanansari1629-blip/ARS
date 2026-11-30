@@ -15,7 +15,10 @@ import { resolveToken } from "../lib/pw-auth.mjs";
  * Returns a plan-shaped object, or null when the lane has nothing.
  */
 async function eduhubpiPlan(batch, id, detail) {
-  const got = await resolveViaEduHubPi(id, batch).catch(() => null);
+  const got = await resolveViaEduHubPi(id, batch, {
+    title: (detail && detail.title) || "",
+    poster: (detail && detail.thumbnail) || "",
+  }).catch(() => null);
   if (!got) return null;
   if (got.processing) {
     return {
@@ -82,6 +85,7 @@ async function readSchedule(batch, subject, id) {
       drm: l.drm,
       isVideoLecture: l.isVideoLecture,
       hasNotes: res.docs.length > 0,
+      thumbnail: l.thumbnail || "",
       startTime: l.date,
     },
   };

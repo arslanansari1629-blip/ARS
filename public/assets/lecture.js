@@ -1287,6 +1287,11 @@ surface?.addEventListener("click", (e) => {
     holdFired = false;
     return;
   }
+  // So does a brightness/volume swipe.
+  if (gestureFired) {
+    gestureFired = false;
+    return;
+  }
   // In the mini dock, a tap means "take me back to the big player".
   if (root?.classList.contains("is-mini")) {
     root.classList.remove("is-mini");
@@ -1740,6 +1745,16 @@ document.addEventListener("keydown", (e) => {
       flash(`${next}×`);
     },
     i: () => toggleStats(),
+    ",": () => {
+      video.pause();
+      pro.seek(Math.max(0, (Number(video.currentTime) || 0) - 1 / 30));
+      flash("−1 frame");
+    },
+    ".": () => {
+      video.pause();
+      pro.seek((Number(video.currentTime) || 0) + 1 / 30);
+      flash("+1 frame");
+    },
     r: () => {
       pro.seek(0);
       pro.play();
@@ -1992,6 +2007,71 @@ const endHold = () => {
 surface?.addEventListener("pointerup", endHold);
 surface?.addEventListener("pointercancel", endHold);
 surface?.addEventListener("pointerleave", endHold);
+
+/* ------------------------- swipe gestures ------------------------------ */
+/*
+ * The two vertical swipes every phone player teaches: drag up/down on
+ * the left half for brightness, on the right half for volume. A swipe
+ * is a *vertical* drag (small horizontal drift), so it cannot be
+ * confused with a tap, a double-tap or the hold-for-2x press — and it
+ * cancels the hold the moment it declares itself, then swallows the
+ * click its release would otherwise fire. Brightness is a CSS filter
+ * on the video element: it costs nothing, needs no permission, and is
+ * remembered across lectures on this device.
+ */
+let gestureFired = false;
+let swipe = null;
+let brightness = Number(localStorage.getItem("ars-brightness") || 1);
+if (!Number.isFinite(brightness) || brightness <= 0) brightness = 1;
+brightness = Math.min(1.4, Math.max(0.4, brightness));
+if (brightness !== 1) video.style.filter = `brightness(${brightness})`;
+
+surface?.addEventListener("pointerdown", (e) => {
+  if (!pro || e.pointerType === "mouse") return;
+  const rect = surface.getBoundingClientRect();
+  swipe = {
+    x: e.clientX,
+    y: e.clientY,
+    left: e.clientX - rect.left < rect.width / 2,
+    vol: Number(video.volume) || 0,
+    bri: brightness,
+    mode: "",
+  };
+});
+surface?.addEventListener("pointermove", (e) => {
+  if (!swipe || !pro) return;
+  const dy = swipe.y - e.clientY;
+  const dx = Math.abs(e.clientX - swipe.x);
+  if (!swipe.mode) {
+    if (Math.abs(dy) < 24 || dx > 44) return;
+    swipe.mode = swipe.left ? "brightness" : "volume";
+    gestureFired = true;
+    if (holdTimer) clearTimeout(holdTimer);
+    holdFired = false;
+  }
+  if (swipe.mode === "volume") {
+    const v = Math.min(1, Math.max(0, swipe.vol + dy / 160));
+    pro.setVolume(v);
+    if (volumeSlider) volumeSlider.value = String(v);
+    flash(`Volume ${Math.round(v * 100)}%`);
+  } else {
+    brightness = Math.min(1.4, Math.max(0.4, swipe.bri + dy / 220));
+    video.style.filter = brightness === 1 ? "" : `brightness(${brightness})`;
+    flash(`Brightness ${Math.round(brightness * 100)}%`);
+  }
+});
+const endSwipe = () => {
+  if (swipe && swipe.mode === "brightness") {
+    try {
+      localStorage.setItem("ars-brightness", String(brightness));
+    } catch {
+      /* private mode: session-only brightness is fine */
+    }
+  }
+  swipe = null;
+};
+surface?.addEventListener("pointerup", endSwipe);
+surface?.addEventListener("pointercancel", endSwipe);
 
 /* ---------------------------- sleep timer -------------------------------- */
 

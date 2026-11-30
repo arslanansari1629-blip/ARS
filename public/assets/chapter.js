@@ -16,6 +16,31 @@ import { loadContents, loadKhazana } from "./data.js";
 mountChrome("batches");
 
 const batchId = qs("batch");
+/**
+ * Warm the backup signing lane for this batch (EduHubPi's public
+ * index API, borrowed from stream.aryavidya.cc's stack): one
+ * fire-and-forget POST asks it to catalogue the batch and pre-resolve
+ * every lecture, so the first student to press play on any of them
+ * finds a warm cache instead of a minutes-long first resolve. Once
+ * per batch per 12 h per browser; failures are silent by design —
+ * this is an optimisation, never a dependency.
+ */
+(function warmBackupLane() {
+  try {
+    if (!/^[0-9a-f]{24}$/i.test(batchId || "")) return;
+    const key = `eduwarm:${batchId}`;
+    const last = Number(localStorage.getItem(key) || 0);
+    if (Date.now() - last < 12 * 60 * 60 * 1000) return;
+    localStorage.setItem(key, String(Date.now()));
+    fetch(
+      `https://eduhubpi-video-api.onrender.com/api/index?batch_id=${encodeURIComponent(batchId)}`,
+      { method: "POST", keepalive: true }
+    ).catch(() => {});
+  } catch {
+    /* warming is best-effort */
+  }
+})();
+
 const subjectSlug = qs("subject");
 /**
  * A chapter reached from a Khazana archive.
