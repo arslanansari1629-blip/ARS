@@ -352,3 +352,13 @@ html[data-perf="lite"] .platform-card::after { animation: none; display: none; }
 @media (prefers-reduced-motion: reduce) {
   .nh-stats div:hover { transform: none; }
 }
+
+/* ---- AURORA ULTRA FX — WAVE FOUR (landing): hero parallax depth ---- */
+@keyframes ultra-blob {
+  from { transform: translate3d(calc(var(--px, 0px) * -1), calc(var(--py, 0px) * -1), 0) scale(1); }
+  to { transform: translate3d(calc(26px + var(--px, 0px)), calc(20px + var(--py, 0px)), 0) scale(1.12); }
+}
+.nh-hero-inner { transform: translate3d(calc(var(--px, 0px) * 0.35), calc(var(--py, 0px) * 0.35), 0); }
+@media (prefers-reduced-motion: reduce) {
+  .nh-hero-inner { transform: none; }
+}

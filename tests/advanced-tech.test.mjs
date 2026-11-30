@@ -73,6 +73,20 @@ test("wave-three FX: living cursor, sparks, magnetism — all gated", async () =
   assert.match(ui, /is-view/, "the OPEN cursor state over cards regressed");
 });
 
+test("wave-four FX: choreography — cascades, count-ups, tilt, parallax", async () => {
+  const css = await read("public/assets/arsvibe.css");
+  assert.match(css, /WAVE FOUR/, "the wave-four layer is missing");
+  assert.match(css, /fx4-card-in/, "the cascading card entrance regressed");
+  assert.match(css, /fx4-live/, "the LIVE badge sonar regressed");
+  assert.match(css, /fx4-sheet-in/, "the dialog entrance regressed");
+  assert.match(css, /data-perf="lite"\] \.batch-card/, "wave four ignores the lite tier");
+  const ui = await read("public/assets/ui.js");
+  assert.match(ui, /toLocaleString\("en-IN"/, "count-ups lost their authored formatting");
+  assert.match(ui, /--px/, "the hero parallax never moves its variables");
+  const landing = await read("public/assets/home-landing.css");
+  assert.match(landing, /WAVE FOUR/, "the landing wave-four layer is missing");
+});
+
 test("the manifest is an advanced PWA manifest", async () => {
   const manifest = JSON.parse(await read("public/manifest.webmanifest"));
   assert.ok(

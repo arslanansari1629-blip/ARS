@@ -12548,3 +12548,94 @@ html[data-perf="lite"] .ultra-cursor-glow, html[data-perf="lite"] .ultra-spark {
 html[data-perf="lite"] .player-wrap::after { animation: none; display: none; }
 html[data-perf="balanced"] .ultra-spark { display: none; }
 html.page-hidden .player-wrap::after { animation-play-state: paused; }
+
+/* ==========================================================================
+   AURORA ULTRA FX — WAVE FOUR: choreography.
+   Cards cascade in as they are rendered, primary buttons carry a
+   permanently flowing aurora, the LIVE badge breathes a sonar ring,
+   dialogs and toasts arrive instead of appearing, tabs pop, logos
+   float, and the reading-progress hairline runs with light. The JS
+   half (ui.js wave-four block) adds count-up statistics, 3D tilt
+   for batch cards and hero mouse-parallax. Same triple gate as
+   every wave: lite tier and reduced-motion switch it all off, and
+   nothing here is load-bearing — remove the layer and the site is
+   exactly wave three, only less alive.
+   ========================================================================== */
+
+/* ---------- cascading card entrances (staggered by grid position) ---------- */
+.batch-card, .list-row { animation: fx4-card-in 0.55s var(--ease) backwards; }
+.batch-card:nth-child(2), .list-row:nth-child(2) { animation-delay: 0.04s; }
+.batch-card:nth-child(3), .list-row:nth-child(3) { animation-delay: 0.08s; }
+.batch-card:nth-child(4), .list-row:nth-child(4) { animation-delay: 0.12s; }
+.batch-card:nth-child(5), .list-row:nth-child(5) { animation-delay: 0.16s; }
+.batch-card:nth-child(6), .list-row:nth-child(6) { animation-delay: 0.20s; }
+.batch-card:nth-child(7), .list-row:nth-child(7) { animation-delay: 0.24s; }
+.batch-card:nth-child(8), .list-row:nth-child(8) { animation-delay: 0.28s; }
+.batch-card:nth-child(n+9), .list-row:nth-child(n+9) { animation-delay: 0.32s; }
+@keyframes fx4-card-in {
+  from { opacity: 0; transform: translateY(16px) scale(0.97); filter: blur(5px); }
+  to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
+
+/* ---------- 3D stage for tilting batch cards (JS drives the tilt) ---------- */
+.grid-batches, .platforms-grid { perspective: 1100px; }
+.batch-card { transform-style: preserve-3d; }
+
+/* ---------- flowing aurora on primary actions ---------- */
+.btn-primary { animation: fx4-flow 7s linear infinite; }
+@keyframes fx4-flow {
+  from { background-position: 0% 50%; }
+  to { background-position: 200% 50%; }
+}
+
+/* ---------- reading progress: running light ---------- */
+.scroll-progress {
+  background: linear-gradient(90deg, #7c3aed, #e4572e, #f59e0b, #d92632, #7c3aed);
+  background-size: 220% 100%;
+  animation: fx4-flow 5s linear infinite;
+  box-shadow: 0 0 14px rgba(228, 87, 46, 0.55);
+}
+
+/* ---------- LIVE badge sonar ---------- */
+.badge-live { animation: fx4-live 2.2s var(--ease) infinite; }
+@keyframes fx4-live {
+  0% { box-shadow: 0 0 0 0 rgba(15, 122, 88, 0.35); }
+  70% { box-shadow: 0 0 0 7px rgba(15, 122, 88, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(15, 122, 88, 0); }
+}
+
+/* ---------- dialogs & toasts arrive, tabs pop ---------- */
+.cmdk-backdrop { animation: fx4-fade 0.18s var(--ease); }
+.cmdk { animation: fx4-sheet-in 0.28s var(--ease); }
+.toast { animation: fx4-toast-in 0.32s var(--ease); }
+@keyframes fx4-fade { from { opacity: 0; } }
+@keyframes fx4-sheet-in {
+  from { opacity: 0; transform: translateY(-12px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes fx4-toast-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.tab.active { animation: fx4-pop 0.3s var(--ease); }
+@keyframes fx4-pop { 0% { transform: scale(0.92); } 60% { transform: scale(1.05); } 100% { transform: scale(1); } }
+
+/* ---------- floating platform logos ---------- */
+.platform-logo { animation: fx4-float 5.5s ease-in-out infinite alternate; }
+@keyframes fx4-float {
+  from { transform: translateY(0) rotate(-0.6deg); }
+  to { transform: translateY(-4px) rotate(0.6deg); }
+}
+
+/* ---------- guards: calm devices stay calm ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .batch-card, .list-row, .btn-primary, .scroll-progress, .badge-live,
+  .cmdk-backdrop, .cmdk, .toast, .tab.active, .platform-logo { animation: none; }
+}
+html[data-perf="lite"] .batch-card, html[data-perf="lite"] .list-row,
+html[data-perf="lite"] .btn-primary, html[data-perf="lite"] .scroll-progress,
+html[data-perf="lite"] .badge-live, html[data-perf="lite"] .cmdk-backdrop,
+html[data-perf="lite"] .cmdk, html[data-perf="lite"] .toast,
+html[data-perf="lite"] .tab.active, html[data-perf="lite"] .platform-logo { animation: none; }
+html.page-hidden .btn-primary, html.page-hidden .scroll-progress,
+html.page-hidden .badge-live, html.page-hidden .platform-logo { animation-play-state: paused; }

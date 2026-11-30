@@ -216,6 +216,82 @@ if (fxFine && fxTier() !== "lite" && typeof requestAnimationFrame === "function"
   } catch { /* the native cursor carries on, unharmed */ }
 }
 
+/* ------------------- Ultra FX wave four: choreography JS ------------------- */
+/*
+ * Count-up statistics, 3D batch-card tilt and hero mouse-parallax.
+ * Count-ups run once when a stat scrolls into view and preserve the
+ * authored formatting (prefix, commas, decimals, suffix — "14,000+"
+ * stays "14,000+"). Tilt is a 3-degree whisper on the ultra tier,
+ * matching the platform cards from wave two. Hero parallax only
+ * moves two CSS variables on the home hero; the blobs and headline
+ * consume them in home-landing.css. All gated by fxFine + tier.
+ */
+if (fxFine && typeof IntersectionObserver === "function") {
+  const statEls = document.querySelectorAll(".nh-stats strong, .hero-stats strong, [data-count]");
+  if (statEls.length) {
+    const fmt = (v, dec, commas) =>
+      commas
+        ? v.toLocaleString("en-IN", { minimumFractionDigits: dec, maximumFractionDigits: dec })
+        : v.toFixed(dec);
+    const cio = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        cio.unobserve(entry.target);
+        const el = entry.target;
+        const m = String(el.textContent || "").trim().match(/^([^\d]*)([\d,]+(?:\.\d+)?)(.*)$/);
+        if (!m) continue;
+        const target = parseFloat(m[2].replace(/,/g, ""));
+        if (!isFinite(target) || target <= 0) continue;
+        const dec = (m[2].split(".")[1] || "").length;
+        const commas = m[2].includes(",");
+        const t0 = performance.now();
+        const dur = 1300;
+        const tick = (t) => {
+          const k = Math.min(1, (t - t0) / dur);
+          const eased = 1 - Math.pow(1 - k, 3);
+          el.textContent = `${m[1]}${fmt(target * eased, dec, commas)}${m[3]}`;
+          if (k < 1) requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }
+    }, { threshold: 0.4 });
+    statEls.forEach((el) => cio.observe(el));
+  }
+}
+
+if (fxFine && fxTier() === "ultra" && typeof requestAnimationFrame === "function") {
+  // Batch-card tilt: same physics as the platform cards, half the drama.
+  document.addEventListener("pointermove", (e) => {
+    const el = e.target && e.target.closest ? e.target.closest(".batch-card") : null;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    if (r.width < 40) return;
+    const rx = (((e.clientY - r.top) / Math.max(1, r.height)) - 0.5) * -3.2;
+    const ry = (((e.clientX - r.left) / Math.max(1, r.width)) - 0.5) * 3.2;
+    el.style.transform = `translateY(-4px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+  }, { passive: true });
+  document.addEventListener("pointerout", (e) => {
+    const el = e.target && e.target.closest ? e.target.closest(".batch-card") : null;
+    if (el) el.style.transform = "";
+  }, { passive: true });
+
+  // Hero parallax: blobs drift against the pointer, headline with it.
+  const hero = document.querySelector(".nh-hero");
+  if (hero) {
+    hero.addEventListener("pointermove", (e) => {
+      const r = hero.getBoundingClientRect();
+      const px = (((e.clientX - r.left) / Math.max(1, r.width)) - 0.5) * 26;
+      const py = (((e.clientY - r.top) / Math.max(1, r.height)) - 0.5) * 18;
+      hero.style.setProperty("--px", `${px.toFixed(1)}px`);
+      hero.style.setProperty("--py", `${py.toFixed(1)}px`);
+    }, { passive: true });
+    hero.addEventListener("pointerleave", () => {
+      hero.style.setProperty("--px", "0px");
+      hero.style.setProperty("--py", "0px");
+    });
+  }
+}
+
 /* ----------------------------- command palette ---------------------------- */
 
 /**
