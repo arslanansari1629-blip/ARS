@@ -180,6 +180,7 @@ test("content view reports a truly empty folder as empty, not an error to retry"
     const out = await call({ view: "content", course: "176", folder: "0" });
     assert.equal(out.body.success, false);
     assert.equal(out.body.empty, true);
+    assert.equal(out.status, 200, "an empty folder is a valid answer, not a 502 gateway failure");
   } finally {
     globalThis.fetch = realFetch;
     resetNtCache();
