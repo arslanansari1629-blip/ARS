@@ -102,6 +102,20 @@ test("wave-five FX: particle field, click bursts, decode headlines, marquee", as
   assert.match(ui, /ultra-marquee/, "the marquee is never built");
 });
 
+test("wave-six FX: Cursor Ultra Pro — comet stretch, spring trail, morphing ring", async () => {
+  const css = await read("public/assets/arsvibe.css");
+  assert.match(css, /WAVE SIX/, "the wave-six layer is missing");
+  assert.match(css, /ultra-cursor-trail/, "the spring trail regressed");
+  assert.match(css, /is-morph/, "the morphing cursor ring regressed");
+  assert.match(css, /--sp/, "the scroll-progress ring regressed");
+  assert.match(css, /data-perf="balanced"\] \.ultra-cursor-trail/, "the trail must be ultra-tier only");
+  const ui = await read("public/assets/ui.js");
+  assert.match(ui, /Cursor Ultra Pro/, "the wave-six cursor engine never runs");
+  assert.match(ui, /scaleX/, "the comet stretch regressed");
+  assert.match(ui, /is-play/, "the PLAY cursor state over the player regressed");
+  assert.match(ui, /is-hidden/, "the cursor must hide inside text fields");
+});
+
 test("the manifest is an advanced PWA manifest", async () => {
   const manifest = JSON.parse(await read("public/manifest.webmanifest"));
   assert.ok(

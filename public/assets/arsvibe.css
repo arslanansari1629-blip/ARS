@@ -12751,3 +12751,79 @@ html[data-perf="lite"] .ultra-marquee-track, html[data-perf="lite"] .brand-img {
 html[data-perf="lite"] body::before { animation: ultra-aurora 26s ease-in-out infinite alternate; }
 html.page-hidden .ultra-marquee-track, html.page-hidden .brand-img { animation-play-state: paused; }
 html.page-hidden body::before { animation-play-state: paused, paused; }
+
+/* ==========================================================================
+   AURORA ULTRA FX — WAVE SIX: Cursor Ultra Pro.
+   The cursor graduates from a follower to a physics object: it
+   stretches with velocity like a comet, grows a ten-link spring
+   trail, MORPHS to wrap the exact bounds of the control you are
+   hovering (buttons, tabs, chips — sized and rounded from the
+   element itself), stamps PLAY over the video player, and politely
+   vanishes inside text fields where the native caret works. The
+   back-to-top button gains a scroll-progress ring. Driven by the
+   wave-six block in ui.js on top of the wave-three engine: if
+   that cursor never armed, none of this can fire. Ultra tier for
+   the trail; lite and reduced-motion stay exactly as calm as
+   every wave before this one promised.
+   ========================================================================== */
+
+/* ---------- spring trail links (spans injected by ui.js) ---------- */
+.ultra-cursor-trail {
+  position: fixed;
+  left: 0; top: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 9997;
+  background: var(--aurora);
+  will-change: transform, opacity;
+  transition: opacity 0.3s var(--ease);
+}
+html.ultra-cursor-off .ultra-cursor-trail { opacity: 0 !important; }
+
+/* ---------- morphing ring: wraps hovered controls ---------- */
+.ultra-cursor-ring {
+  transition: width 0.28s var(--ease), height 0.28s var(--ease),
+    border-radius 0.28s var(--ease), border-color 0.25s var(--ease),
+    background 0.25s var(--ease), opacity 0.25s var(--ease);
+}
+.ultra-cursor-ring.is-morph {
+  border-color: rgba(124, 58, 237, 0.8);
+  background: radial-gradient(circle, rgba(228, 87, 46, 0.10), transparent 72%);
+  box-shadow: var(--glow);
+}
+.ultra-cursor-ring.is-play {
+  width: 68px; height: 68px;
+  border-color: transparent;
+  background: var(--aurora);
+  box-shadow: var(--glow);
+}
+.ultra-cursor-ring.is-play span { opacity: 1; transform: scale(1); }
+
+/* ---------- cursor politely hides inside text fields ---------- */
+.ultra-cursor-dot.is-hidden, .ultra-cursor-ring.is-hidden { opacity: 0 !important; }
+
+/* ---------- scroll-progress ring on back-to-top ---------- */
+.to-top { position: fixed; }
+.to-top::after {
+  content: "";
+  position: absolute; inset: -3px;
+  border-radius: 50%;
+  padding: 2.5px;
+  background: conic-gradient(#e4572e calc(var(--sp, 0) * 1turn), rgba(228, 87, 46, 0.16) 0);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+/* ---------- document rows join the dance ---------- */
+.doc-row { transition: transform 0.18s var(--ease), box-shadow 0.25s var(--ease), background 0.18s var(--ease); }
+.doc-row:hover { transform: translateX(3px); box-shadow: var(--glow); }
+
+/* ---------- guards: calm devices stay calm ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .ultra-cursor-trail { display: none !important; }
+  .to-top::after { display: none; }
+}
+html[data-perf="lite"] .ultra-cursor-trail, html[data-perf="balanced"] .ultra-cursor-trail { display: none !important; }
+html[data-perf="lite"] .to-top::after { display: none; }

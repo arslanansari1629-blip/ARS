@@ -420,6 +420,106 @@ if (fxFine && typeof IntersectionObserver === "function") {
   }
 }
 
+/* ------------------- Ultra FX wave six: Cursor Ultra Pro ------------------- */
+/*
+ * A physics layer over the wave-three cursor. Runs only if that
+ * engine armed (html.ultra-cursor-on + the ring exists), then:
+ * comet stretch — the dot elongates along its velocity vector;
+ * a ten-link spring trail (ultra tier, DOM spans chasing the dot
+ * link-to-link); element morphing — the ring leaves the pointer
+ * and wraps the hovered control's real bounds, radius included,
+ * stamps PLAY over the video player, and hides inside text
+ * fields; plus the scroll-progress ring on the back-to-top
+ * button. Its rAF loop registers after wave three's, so its
+ * transform wins the frame; the dot and glow stay wave three's.
+ */
+if (fxFine && document.documentElement.classList.contains("ultra-cursor-on")) {
+  try {
+    const dot = document.querySelector(".ultra-cursor-dot");
+    const ring = document.querySelector(".ultra-cursor-ring");
+    const label = ring ? ring.querySelector("span") : null;
+    if (dot && ring) {
+      const ultra = fxTier() === "ultra";
+      const links = [];
+      if (ultra) {
+        for (let i = 0; i < 10; i++) {
+          const n = document.createElement("span");
+          n.className = "ultra-cursor-trail";
+          const size = 7 - i * 0.55;
+          n.style.width = n.style.height = `${size.toFixed(1)}px`;
+          n.style.opacity = `${(0.5 - i * 0.048).toFixed(2)}`;
+          document.body.appendChild(n);
+          links.push({ el: n, x: innerWidth / 2, y: innerHeight / 2 });
+        }
+      }
+      let mx = innerWidth / 2, my = innerHeight / 2;
+      let px = mx, py = my, gx2 = mx, gy2 = my;
+      let angle = 0, morphEl = null;
+      document.addEventListener("pointermove", (e) => { mx = e.clientX; my = e.clientY; }, { passive: true });
+      document.addEventListener("pointerover", (e) => {
+        if (!e.target || !e.target.closest) return;
+        const field = e.target.closest("input, textarea, select, [contenteditable='true']");
+        dot.classList.toggle("is-hidden", !!field);
+        ring.classList.toggle("is-hidden", !!field);
+        if (field) { morphEl = null; ring.classList.remove("is-morph", "is-play"); return; }
+        const play = e.target.closest(".player-wrap");
+        ring.classList.toggle("is-play", !!play);
+        if (label) label.textContent = play ? "PLAY" : "OPEN";
+        const m = play ? null : e.target.closest("button, .btn, .tab, .platform-chip, .icon-btn, .side-link, .cmdk-trigger, .accent-dot");
+        morphEl = m || null;
+        ring.classList.toggle("is-morph", !!morphEl);
+        if (!morphEl) { ring.style.width = ""; ring.style.height = ""; ring.style.borderRadius = ""; }
+      }, { passive: true });
+
+      const loop6 = () => {
+        const vx = mx - px, vy = my - py;
+        const speed = Math.hypot(vx, vy);
+        if (speed > 0.6) angle = Math.atan2(vy, vx);
+        px += vx * 0.45; py += vy * 0.45;
+        const stretch = Math.min(0.85, speed / 55);
+        dot.style.transform = `translate3d(${px}px, ${py}px, 0) translate(-50%, -50%) rotate(${angle}rad) scaleX(${(1 + stretch).toFixed(2)}) scaleY(${(1 - stretch * 0.35).toFixed(2)})`;
+        // Trail links chase link-to-link behind the dot.
+        let tx2 = px, ty2 = py;
+        for (const l of links) {
+          l.x += (tx2 - l.x) * 0.42; l.y += (ty2 - l.y) * 0.42;
+          l.el.style.transform = `translate3d(${l.x}px, ${l.y}px, 0) translate(-50%, -50%)`;
+          tx2 = l.x; ty2 = l.y;
+        }
+        // Ring: morph centre when wrapped on a control, else the pointer.
+        let cx = mx, cy = my, k = 0.2;
+        if (morphEl && document.contains(morphEl)) {
+          const r = morphEl.getBoundingClientRect();
+          cx = r.left + r.width / 2; cy = r.top + r.height / 2; k = 0.32;
+          ring.style.width = `${(r.width + 10).toFixed(0)}px`;
+          ring.style.height = `${(r.height + 10).toFixed(0)}px`;
+          ring.style.borderRadius = getComputedStyle(morphEl).borderRadius || "14px";
+        }
+        gx2 += (cx - gx2) * k; gy2 += (cy - gy2) * k;
+        const ringStretch = !morphEl && !ring.classList.contains("is-view") && !ring.classList.contains("is-play")
+          ? ` rotate(${angle}rad) scaleX(${(1 + stretch * 0.5).toFixed(2)}) scaleY(${(1 - stretch * 0.2).toFixed(2)})` : "";
+        ring.style.transform = `translate3d(${gx2}px, ${gy2}px, 0) translate(-50%, -50%)${ringStretch}`;
+        requestAnimationFrame(loop6);
+      };
+      requestAnimationFrame(loop6);
+    }
+  } catch { /* wave three's cursor carries on */ }
+
+  // Scroll-progress ring on the back-to-top button. The button is
+  // built later in this file, so it is looked up per scroll frame.
+  let tick6 = false;
+  window.addEventListener("scroll", () => {
+    if (tick6) return;
+    tick6 = true;
+    requestAnimationFrame(() => {
+      tick6 = false;
+      const el = document.querySelector(".to-top");
+      if (!el) return;
+      const max = document.documentElement.scrollHeight - innerHeight;
+      el.style.setProperty("--sp", max > 0 ? Math.min(1, scrollY / max).toFixed(3) : "0");
+    });
+  }, { passive: true });
+}
+
 /* ----------------------------- command palette ---------------------------- */
 
 /**
