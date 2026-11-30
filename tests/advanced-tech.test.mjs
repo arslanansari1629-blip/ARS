@@ -116,6 +116,18 @@ test("wave-six FX: Cursor Ultra Pro — comet stretch, spring trail, morphing ri
   assert.match(ui, /is-hidden/, "the cursor must hide inside text fields");
 });
 
+test("wave-seven FX: scroll-native reveals, sidebar dock, thumb parallax", async () => {
+  const css = await read("public/assets/arsvibe.css");
+  assert.match(css, /WAVE SEVEN/, "the wave-seven layer is missing");
+  assert.match(css, /animation-timeline: view\(\)/, "native scroll-driven reveals regressed");
+  assert.match(css, /fx7-topbar/, "the scroll-deepening topbar regressed");
+  assert.match(css, /--imgx/, "the thumbnail parallax has no CSS consumer");
+  assert.match(css, /data-perf="lite"\] \.cta-banner/, "wave seven ignores the lite tier");
+  const ui = await read("public/assets/ui.js");
+  assert.match(ui, /side-nav/, "the sidebar dock never runs");
+  assert.match(ui, /--imgy/, "the thumbnail parallax never moves");
+});
+
 test("the manifest is an advanced PWA manifest", async () => {
   const manifest = JSON.parse(await read("public/manifest.webmanifest"));
   assert.ok(

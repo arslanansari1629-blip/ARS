@@ -520,6 +520,46 @@ if (fxFine && document.documentElement.classList.contains("ultra-cursor-on")) {
   }, { passive: true });
 }
 
+/* ------------------- Ultra FX wave seven: dock & depth ------------------- */
+/*
+ * The sidebar becomes a macOS-style dock: links swell and lean as
+ * the pointer passes over the rail, easing back when it leaves —
+ * distance falloff computed per link from the pointer's Y. Batch
+ * thumbnails gain inner parallax: while wave four tilts the card
+ * in 3D, the photograph inside drifts the opposite way on
+ * --imgx/--imgy, so the card reads as a window with depth. Both
+ * are ultra-tier, fine-pointer only, fully delegated.
+ */
+if (fxFine && fxTier() === "ultra") {
+  document.addEventListener("pointermove", (e) => {
+    const nav = e.target && e.target.closest ? e.target.closest(".side-nav") : null;
+    if (nav) {
+      nav.querySelectorAll(".side-link").forEach((link) => {
+        const r = link.getBoundingClientRect();
+        const d = Math.abs(e.clientY - (r.top + r.height / 2));
+        const s = Math.max(0, 1 - d / 95);
+        link.style.transform = `translateX(${(s * 4).toFixed(1)}px) scale(${(1 + s * 0.055).toFixed(3)})`;
+      });
+    }
+    const card = e.target && e.target.closest ? e.target.closest(".batch-card") : null;
+    if (card) {
+      const r = card.getBoundingClientRect();
+      if (r.width > 40) {
+        card.style.setProperty("--imgx", `${(((e.clientX - r.left) / r.width - 0.5) * -11).toFixed(1)}px`);
+        card.style.setProperty("--imgy", `${(((e.clientY - r.top) / Math.max(1, r.height) - 0.5) * -7).toFixed(1)}px`);
+      }
+    }
+  }, { passive: true });
+  document.addEventListener("pointerout", (e) => {
+    const nav = e.target && e.target.closest ? e.target.closest(".side-nav") : null;
+    if (nav && !(e.relatedTarget && nav.contains(e.relatedTarget))) {
+      nav.querySelectorAll(".side-link").forEach((link) => { link.style.transform = ""; });
+    }
+    const card = e.target && e.target.closest ? e.target.closest(".batch-card") : null;
+    if (card) { card.style.setProperty("--imgx", "0px"); card.style.setProperty("--imgy", "0px"); }
+  }, { passive: true });
+}
+
 /* ----------------------------- command palette ---------------------------- */
 
 /**
