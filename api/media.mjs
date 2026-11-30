@@ -18,6 +18,7 @@ const ALLOWED = [
   "static.pw.live",
   "d2bps9p1kiy4ka.cloudfront.net",
   // The Allen section's upstream (catalogue/assets relay for /allen).
+  "streamhope.cc.cd",
   "nexthope.sbs",
   // Allen's own asset/stream CDN (lecture thumbnails, resolved streams).
   "allen.in",

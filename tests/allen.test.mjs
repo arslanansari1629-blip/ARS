@@ -102,7 +102,7 @@ test("Allen subject, topic and lecture rows normalise from upstream variants", (
     play_url: "/api/token?token=abc&media=1",
   });
   assert.equal(lec.title, "CSD CHEMISTRY DARPAN 304");
-  assert.match(lec.playUrl, /^https:\/\/stream\.nexthope\.sbs\/api\/token\?token=abc/, "play_url must be made absolute against the Allen upstream");
+  assert.match(lec.playUrl, /^https:\/\/streamhope\.cc\.cd\/api\/token\?token=abc/, "play_url must be made absolute against the Allen upstream");
 });
 
 test("/api/allen serves batches, subjects and lectures from the real upstream routes", async () => {
@@ -167,7 +167,7 @@ test("/api/allen serves batches, subjects and lectures from the real upstream ro
     const lbody = await lectures.json();
     assert.equal(lbody.items[0].id, "lec-1");
     assert.match(lbody.items[0].playUrl, /\/api\/token\?token=t1/);
-    assert.ok(seen.some((x) => x.includes("nexthope.sbs/Allen/api/contents")), "lectures must come from the contents route");
+    assert.ok(seen.some((x) => x.includes("streamhope.cc.cd/Allen/api/contents")), "lectures must come from the contents route");
   } finally {
     globalThis.fetch = original;
   }
@@ -195,6 +195,7 @@ test("the Allen proxy rewrites playlists onto our own media relay", () => {
   assert.ok(!/seg-1\.ts\n/.test(out.replace(/%2Fseg-1\.ts/, "")), "no bare segment URI may survive the rewrite");
   assert.equal(allenProxyAllowed("https://cdn.allen.in/x.m3u8"), true);
   assert.equal(allenProxyAllowed("https://stream.nexthope.sbs/api/token?t=1"), true);
+  assert.equal(allenProxyAllowed("https://streamhope.cc.cd/api/token?t=1"), true, "the new Allen host must pass the proxy gate");
   assert.equal(allenProxyAllowed("https://evil.example.com/x.m3u8"), false, "the proxy is for Allen hosts, not the open internet");
   assert.equal(allenProxyAllowed("http://cdn.allen.in/x.m3u8"), false);
 });
@@ -210,7 +211,7 @@ test("a playlist served as text/plain at the token URL still resolves", async ()
       headers: { "content-type": "text/plain" },
     });
   try {
-    const out = await allenPlay("https://stream.nexthope.sbs/api/token?token=t1&media=1");
+    const out = await allenPlay("https://streamhope.cc.cd/api/token?token=t1&media=1");
     assert.equal(out.success, true);
     assert.match(out.url, /\/api\/token\?token=t1/);
   } finally {
@@ -442,7 +443,7 @@ test("view=play never consumes the token — it only hands back the proxy URL", 
   };
   try {
     const res = await callBatches(
-      "action=allen&view=play&play=https%3A%2F%2Fstream.nexthope.sbs%2Fapi%2Ftoken%3Ftoken%3Dabc123"
+      "action=allen&view=play&play=https%3A%2F%2Fstreamhope.cc.cd%2Fapi%2Ftoken%3Ftoken%3Dabc123"
     );
     assert.equal(res.status, 200);
     const body = await res.json();
