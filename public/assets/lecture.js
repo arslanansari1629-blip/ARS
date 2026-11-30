@@ -382,6 +382,7 @@ async function boot() {
       batch: batchId,
       subject: subjectSlug,
       thumbnail: l.thumbnail || "",
+      duration: l.duration || "",
       chapter: (l.tags && l.tags[0]) || titleParam || "",
     });
     renderDocs(detail.docs || []);

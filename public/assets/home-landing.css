@@ -240,3 +240,18 @@ html[data-perf="lite"] .soon-card:hover { transform: none; }
 
 .platform-card[data-platform="selectionway"]::before { background: linear-gradient(90deg, #14532d, #22c55e); }
 .platform-card[data-platform="selectionway"]:hover .platform-open { background: #15803d; }
+
+/* Continue watching — rendered by landing.js from the on-device
+   library; the section stays hidden until there is history. */
+.continue-head { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+.continue-head h2 { margin: 6px 0 0; }
+.continue-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(230px, 280px); gap: 14px; overflow-x: auto; padding-bottom: 8px; scroll-snap-type: x mandatory; }
+.continue-card { scroll-snap-align: start; display: block; background: var(--card, #12121c); border: 1px solid rgba(255,255,255,.08); border-radius: 14px; overflow: hidden; text-decoration: none; color: inherit; transition: transform .15s ease, border-color .15s ease; }
+.continue-card:hover { transform: translateY(-2px); border-color: rgba(124,58,237,.55); }
+.continue-thumb { position: relative; aspect-ratio: 16/9; background: linear-gradient(135deg, #2a1650, #4c1d95); background-size: cover; background-position: center; }
+.continue-play { position: absolute; inset: 0; display: grid; place-items: center; font-size: 22px; color: #fff; background: rgba(5,6,12,.25); }
+.continue-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(255,255,255,.22); }
+.continue-bar i { display: block; height: 100%; background: #7c3aed; }
+.continue-meta { padding: 10px 12px 12px; }
+.continue-meta strong { display: block; font-size: 14px; line-height: 1.35; }
+.continue-meta span { font-size: 12px; opacity: .65; }

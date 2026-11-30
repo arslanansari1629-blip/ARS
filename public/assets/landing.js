@@ -31,6 +31,48 @@ const fmtK = (n) =>
   });
 })();
 
+/* ---- continue watching (on-device history) ---- */
+(() => {
+  const section = $("#continueSection");
+  const row = $("#continueRow");
+  if (!section || !row) return;
+  let lectures = [];
+  try {
+    lectures = (JSON.parse(localStorage.getItem("arsvibe.library") || "{}") || {}).lectures || [];
+  } catch {
+    lectures = [];
+  }
+  if (!Array.isArray(lectures) || !lectures.length) return;
+  const esc = (v) =>
+    String(v || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const durOf = (v) => {
+    const parts = String(v || "").split(":").map(Number);
+    if (parts.some((n) => !Number.isFinite(n))) return 0;
+    return parts.reduce((a, n) => a * 60 + n, 0);
+  };
+  row.innerHTML = lectures
+    .slice(0, 12)
+    .map((l) => {
+      const pos = Number(localStorage.getItem(`pos:${l.id}`) || 0);
+      const dur = durOf(l.duration);
+      const pct = dur > 0 && pos > 0 ? Math.min(100, Math.round((pos / dur) * 100)) : 0;
+      const href =
+        `/watch.html?batch=${encodeURIComponent(l.batch || "")}` +
+        `&subject=${encodeURIComponent(l.subject || "")}` +
+        `&id=${encodeURIComponent(l.id || "")}` +
+        `&title=${encodeURIComponent(l.title || "Lecture")}`;
+      return `<a class="continue-card" href="${href}">
+        <span class="continue-thumb"${l.thumbnail ? ` style="background-image:url('${esc(l.thumbnail)}')"` : ""}>
+          <span class="continue-play">▶</span>
+          ${pct ? `<span class="continue-bar"><i style="width:${pct}%"></i></span>` : ""}
+        </span>
+        <span class="continue-meta"><strong>${esc(l.title || "Lecture")}</strong>
+        <span>${pct ? `${pct}% watched · resume` : "Resume lecture"}</span></span></a>`;
+    })
+    .join("");
+  section.hidden = false;
+})();
+
 /* ---- live counts ---- */
 (() => {
   const get = (url) =>

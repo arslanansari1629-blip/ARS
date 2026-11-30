@@ -12149,3 +12149,15 @@ dialog, .modal, .sheet {
   .btn:hover, .batch-card:hover, .card:hover { transform: none; }
 }
 html[data-perf="lite"] .btn:hover, html[data-perf="lite"] .batch-card:hover, html[data-perf="lite"] .card:hover { transform: none; }
+
+/* Ctrl+K quick search (app.js) */
+.qs-backdrop { position: fixed; inset: 0; z-index: 9999; background: rgba(5,6,12,.66); backdrop-filter: blur(3px); display: grid; place-items: start center; padding: 12vh 16px 16px; }
+.qs-backdrop[hidden] { display: none; }
+.qs-box { width: min(560px, 100%); background: #14141f; border: 1px solid rgba(255,255,255,.12); border-radius: 16px; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,.5); }
+.qs-input { width: 100%; box-sizing: border-box; padding: 16px 18px; font-size: 16px; background: transparent; border: 0; border-bottom: 1px solid rgba(255,255,255,.09); color: inherit; outline: none; }
+.qs-list { max-height: 46vh; overflow-y: auto; padding: 6px; }
+.qs-item { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; padding: 10px 12px; border-radius: 10px; text-decoration: none; color: inherit; }
+.qs-item span { font-size: 12px; opacity: .6; white-space: nowrap; }
+.qs-item.on, .qs-item:hover { background: rgba(124,58,237,.18); }
+.qs-empty { padding: 16px 12px; font-size: 14px; opacity: .7; }
+.qs-foot { padding: 8px 14px; font-size: 11px; opacity: .55; border-top: 1px solid rgba(255,255,255,.07); }
