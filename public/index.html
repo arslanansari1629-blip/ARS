@@ -47,6 +47,32 @@
 <body data-page="home">
 <a class="skip-link" href="#main">Skip to content</a>
 
+<!-- Wave 12 opening credits: a Hollywood-studio style intro. Pure
+     garnish — a CSS failsafe hides it by 5s even if JS never runs,
+     opening.js removes it sooner, and it plays once per session. -->
+<div class="ars-opening" id="arsOpening" role="presentation" aria-hidden="true">
+  <div class="ars-panels">
+    <span class="ars-panel" style="--i:0"><img src="/assets/platforms/pw.png" alt="" /></span>
+    <span class="ars-panel ars-word" style="--i:1">JEE</span>
+    <span class="ars-panel" style="--i:2"><img src="/assets/platforms/allen.jpg" alt="" /></span>
+    <span class="ars-panel ars-word" style="--i:3">NEET</span>
+    <span class="ars-panel" style="--i:4"><img src="/assets/platforms/next-toppers.jpg" alt="" /></span>
+    <span class="ars-panel ars-word" style="--i:5">BOARDS</span>
+    <span class="ars-panel" style="--i:6"><img src="/assets/platforms/vidyakul.jpg" alt="" /></span>
+    <span class="ars-panel ars-word" style="--i:7">PHYSICS</span>
+    <span class="ars-panel" style="--i:8"><img src="/assets/platforms/selectionway.png" alt="" /></span>
+    <span class="ars-panel ars-word" style="--i:9">CUET</span>
+    <span class="ars-panel" style="--i:10"><img src="/assets/platforms/pw.png" alt="" /></span>
+    <span class="ars-panel ars-word" style="--i:11">₹0</span>
+  </div>
+  <div class="ars-logo">
+    <div class="ars-wordmark" aria-hidden="true"><span style="--i:0">A</span><span style="--i:1">R</span><span style="--i:2">S</span><span style="--i:3">V</span><span style="--i:4">I</span><span style="--i:5">B</span><span style="--i:6">E</span></div>
+    <p class="ars-tag">A FREE LEARNING UNIVERSE</p>
+  </div>
+  <div class="ars-flareline" aria-hidden="true"></div>
+  <button class="ars-skip" id="arsSkip" type="button">Skip intro ›</button>
+</div>
+
 <header class="nav" id="nav">
   <div class="shell nav-inner">
     <a class="brand" href="/">
@@ -293,6 +319,7 @@
 <script type="module" src="/assets/landing.js"></script>
 <script type="module" src="/assets/ignition.js"></script>
 <script type="module" src="/assets/vfx.js"></script>
+<script type="module" src="/assets/opening.js"></script>
 <script type="module" src="/assets/shell.mjs"></script>
 <script type="module" src="/assets/ui.js"></script>
 <script type="module" src="/assets/telemetry.js"></script>
