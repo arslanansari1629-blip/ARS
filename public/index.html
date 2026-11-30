@@ -77,6 +77,10 @@
 
 <main id="main">
   <section class="nh-hero">
+    <canvas id="fx9Smoke" class="fx9-smoke" aria-hidden="true"></canvas>
+    <div class="fx9-orbit" aria-hidden="true"><span class="fx9-sat"></span></div>
+    <svg class="fx9-gear fx9-gear-a" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 20a30 30 0 1 1 0 60 30 30 0 0 1 0-60Zm0 14a16 16 0 1 0 0 32 16 16 0 0 0 0-32Z"/><path d="M46 2h8l2 12h-12Zm46 44v8l-12 2V44ZM54 98h-8l-2-12h12ZM8 54H2v-8l12-2v12Z" transform="rotate(20 50 50)"/></svg>
+    <svg class="fx9-gear fx9-gear-b" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 20a30 30 0 1 1 0 60 30 30 0 0 1 0-60Zm0 14a16 16 0 1 0 0 32 16 16 0 0 0 0-32Z"/><path d="M46 2h8l2 12h-12Zm46 44v8l-12 2V44ZM54 98h-8l-2-12h12ZM8 54H2v-8l12-2v12Z" transform="rotate(20 50 50)"/></svg>
     <div class="shell nh-hero-inner">
       <span class="eyebrow"><span class="dot"></span> India's free learning hub</span>
       <h1 class="nh-title">Stop paying<br />for <span class="gradient-text">courses.</span></h1>
@@ -92,6 +96,30 @@
       <div class="nh-proof">
         <span class="nh-avatars" aria-hidden="true"><i>A</i><i>R</i><i>S</i><i>V</i><i>+</i></span>
         <span><strong id="nhLiveCount">14,000+</strong> batches live right now — JEE · NEET · Boards</span>
+      </div>
+
+      <div class="fx9-hud" role="group" aria-label="Ignition cockpit — burnout sound and live telemetry">
+        <div class="fx9-tach" aria-hidden="true">
+          <svg viewBox="0 0 120 78">
+            <path class="fx9-tach-arc" d="M14 66 A52 52 0 0 1 106 66" />
+            <path class="fx9-tach-red" d="M90 30 A52 52 0 0 1 106 66" />
+            <g class="fx9-ticks"><path d="M14 66l8-2M26 34l7 4M60 14v9M94 34l-7 4M106 66l-8-2"/></g>
+            <line id="fx9Needle" class="fx9-needle" x1="60" y1="66" x2="60" y2="26" />
+            <circle class="fx9-hub" cx="60" cy="66" r="6" />
+          </svg>
+          <div class="fx9-rpm"><b id="fx9Rpm">0</b><span>RPM ×1000</span></div>
+        </div>
+        <div class="fx9-tele" aria-hidden="true">
+          <div><span>VELOCITY</span><b><i id="fx9Vel">0</i> km/h</b></div>
+          <div><span>TURBO BOOST</span><b><i id="fx9Boost">0.0</i> bar</b></div>
+          <div><span>ORBIT ALT</span><b><i id="fx9Alt">408</i> km</b></div>
+          <div><span>MODE</span><b class="fx9-mode" id="fx9Mode">STANDBY</b></div>
+        </div>
+        <button class="fx9-ignite" id="fx9Ignite" type="button" aria-pressed="false">
+          <span class="fx9-ignite-dot" aria-hidden="true"></span>
+          <span id="fx9IgniteLabel">IGNITION · Burnout Sound</span>
+        </button>
+        <p class="fx9-hint">Site par pehli tap / click par full-volume BMW burnout bajega — ya IGNITION dabao. Dobara dabane se sound band.</p>
       </div>
 
       <div class="nh-preview" aria-label="Popular right now">
@@ -255,6 +283,7 @@
 </footer>
 
 <script type="module" src="/assets/landing.js"></script>
+<script type="module" src="/assets/ignition.js"></script>
 <script type="module" src="/assets/shell.mjs"></script>
 <script type="module" src="/assets/ui.js"></script>
 <script type="module" src="/assets/telemetry.js"></script>

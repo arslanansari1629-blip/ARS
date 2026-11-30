@@ -389,3 +389,46 @@ html[data-perf="lite"] .platform-card::after { animation: none; display: none; }
 @media (max-width: 1100px) { .ultra-chip { display: none; } }
 @media (prefers-reduced-motion: reduce) { .ultra-chip { animation: none; } }
 html[data-perf="lite"] .ultra-chip { display: none; }
+
+/* ---- AURORA ULTRA FX — WAVE NINE: IGNITION cockpit (landing) ----
+   Mechanics (gears, tachometer), fluid dynamics (smoke canvas),
+   robotics (servo telemetry strip), space tech (orbit ring). The JS
+   half lives in ignition.js; everything decorative is aria-hidden,
+   and lite / reduced-motion readers skip the spectacle entirely. */
+.fx9-smoke { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+.nh-hero-inner { position: relative; z-index: 1; }
+.fx9-orbit { position: absolute; top: 6%; right: 4%; width: 190px; height: 190px; border: 1px dashed rgba(228, 87, 46, 0.4); border-radius: 50%; z-index: 0; pointer-events: none; animation: fx9-orbit 14s linear infinite; }
+.fx9-sat { position: absolute; top: -5px; left: 50%; width: 11px; height: 11px; margin-left: -5px; border-radius: 50%; background: #f59e0b; box-shadow: 0 0 14px 3px rgba(245, 158, 11, 0.65); }
+@keyframes fx9-orbit { to { transform: rotate(360deg); } }
+.fx9-gear { position: absolute; z-index: 0; fill: rgba(180, 83, 9, 0.16); pointer-events: none; }
+.fx9-gear-a { width: 120px; height: 120px; left: 2.5%; top: 12%; animation: fx9-gear 16s linear infinite; }
+.fx9-gear-b { width: 74px; height: 74px; left: calc(2.5% + 92px); top: calc(12% + 74px); animation: fx9-gear 10s linear infinite reverse; }
+@keyframes fx9-gear { to { transform: rotate(360deg); } }
+.fx9-hud { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; justify-content: center; margin-top: 26px; padding: 16px 22px; border-radius: 22px; background: var(--glass-2, rgba(255, 255, 255, 0.55)); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border: 1px solid transparent; background: linear-gradient(var(--card), var(--card)) padding-box, var(--ring-grad) border-box; box-shadow: var(--lift-2); max-width: 880px; }
+.fx9-tach { position: relative; width: 150px; flex: none; }
+.fx9-tach svg { width: 100%; display: block; overflow: visible; }
+.fx9-tach-arc { fill: none; stroke: rgba(120, 90, 40, 0.35); stroke-width: 7; stroke-linecap: round; }
+.fx9-tach-red { fill: none; stroke: #dc2626; stroke-width: 7; stroke-linecap: round; }
+.fx9-ticks path { stroke: var(--ink); stroke-width: 3; stroke-linecap: round; opacity: 0.75; }
+.fx9-needle { stroke: #dc2626; stroke-width: 3.5; stroke-linecap: round; }
+.fx9-hub { fill: var(--ink); }
+.fx9-rpm { position: absolute; left: 0; right: 0; bottom: -4px; text-align: center; }
+.fx9-rpm b { font-size: 21px; font-variant-numeric: tabular-nums; }
+.fx9-rpm span { display: block; font-size: 9px; letter-spacing: 0.14em; opacity: 0.65; font-weight: 800; }
+.fx9-tele { display: grid; grid-template-columns: repeat(2, minmax(118px, auto)); gap: 8px 24px; text-align: left; }
+.fx9-tele span { display: block; font-size: 9px; letter-spacing: 0.14em; font-weight: 800; opacity: 0.6; }
+.fx9-tele b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.fx9-tele b i { font-style: normal; }
+.fx9-mode { color: #b45309; letter-spacing: 0.08em; }
+.fx9-ignite { display: inline-flex; align-items: center; gap: 10px; border: 0; cursor: pointer; padding: 14px 22px; border-radius: 999px; font: inherit; font-weight: 900; letter-spacing: 0.05em; color: #fff; background: linear-gradient(120deg, #b45309, #ea580c 55%, #dc2626); box-shadow: 0 14px 30px -10px rgba(220, 38, 38, 0.55); transition: transform 0.15s ease, box-shadow 0.2s ease, filter 0.2s ease; }
+.fx9-ignite:hover { transform: translateY(-2px) scale(1.03); }
+.fx9-ignite:active { transform: scale(0.97); }
+.fx9-ignite-dot { width: 10px; height: 10px; border-radius: 50%; background: #fff; animation: fx9-pulse 1.15s ease-in-out infinite; }
+@keyframes fx9-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.55); } 50% { box-shadow: 0 0 0 7px rgba(255, 255, 255, 0); } }
+.fx9-ignite.is-muted { filter: grayscale(0.85); box-shadow: none; }
+.fx9-ignite.is-muted .fx9-ignite-dot { animation: none; background: #d6d3d1; }
+.fx9-hint { flex-basis: 100%; margin: 2px 0 0; font-size: 12px; opacity: 0.72; }
+@media (max-width: 900px) { .fx9-orbit, .fx9-gear { display: none; } }
+@media (max-width: 560px) { .fx9-tele { grid-template-columns: repeat(2, minmax(102px, auto)); } .fx9-hud { gap: 14px; padding: 14px; } }
+@media (prefers-reduced-motion: reduce) { .fx9-orbit, .fx9-gear, .fx9-ignite-dot { animation: none; } .fx9-smoke { display: none; } }
+html[data-perf="lite"] .fx9-smoke, html[data-perf="lite"] .fx9-orbit, html[data-perf="lite"] .fx9-gear { display: none; }
