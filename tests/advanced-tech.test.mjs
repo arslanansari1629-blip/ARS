@@ -128,6 +128,21 @@ test("wave-seven FX: scroll-native reveals, sidebar dock, thumb parallax", async
   assert.match(ui, /--imgy/, "the thumbnail parallax never moves");
 });
 
+test("wave-eight FX: film grain, meteors, kinetic word-rise type", async () => {
+  const css = await read("public/assets/arsvibe.css");
+  assert.match(css, /WAVE EIGHT/, "the wave-eight layer is missing");
+  assert.match(css, /fx8-grain/, "the film grain regressed");
+  assert.match(css, /fx8-meteor/, "the meteors regressed");
+  assert.match(css, /fx8-word-in/, "the kinetic word-rise regressed");
+  assert.match(css, /--fx8-ang/, "the rotating cursor beam regressed");
+  const ui = await read("public/assets/ui.js");
+  assert.match(ui, /ultra-meteor/, "the meteor scheduler never runs");
+  assert.match(ui, /fx8-in/, "headlines never get their rise trigger");
+  assert.match(ui, /ultra-chip/, "the hero chips are never built");
+  const landing = await read("public/assets/home-landing.css");
+  assert.match(landing, /WAVE EIGHT/, "the landing wave-eight layer is missing");
+});
+
 test("the manifest is an advanced PWA manifest", async () => {
   const manifest = JSON.parse(await read("public/manifest.webmanifest"));
   assert.ok(

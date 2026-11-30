@@ -560,6 +560,73 @@ if (fxFine && fxTier() === "ultra") {
   }, { passive: true });
 }
 
+/* ------------------- Ultra FX wave eight: cinema & kinetic type ------------------- */
+/*
+ * Word-rise headlines: plain-text section titles are wrapped
+ * word-by-word (authored words only, exact text preserved) and
+ * rise out of overflow masks with a 55ms stagger when they first
+ * reveal. Meteors streak the aurora on a loose 6–13s schedule —
+ * ultra tier only, never while the tab is hidden, each one
+ * self-cleaning. Floating glass chips join the home hero and ride
+ * the wave-four parallax variables in the opposite phase. If the
+ * perf tier is lite, this whole wave politely does not exist.
+ */
+if (!reduceMotion && typeof IntersectionObserver === "function" && fxTier() !== "lite") {
+  const titles = document.querySelectorAll(".section-head h2");
+  titles.forEach((h) => {
+    if (h.children.length) return;
+    const words = (h.textContent || "").trim().split(/\s+/).filter(Boolean);
+    if (words.length < 2 || words.length > 14) return;
+    h.textContent = "";
+    words.forEach((w, i) => {
+      const mask = document.createElement("span");
+      mask.className = "fx8-word";
+      const inner = document.createElement("span");
+      inner.className = "fx8-word-in";
+      inner.style.setProperty("--d", i);
+      inner.textContent = w;
+      mask.appendChild(inner);
+      h.appendChild(mask);
+      h.appendChild(document.createTextNode(" "));
+    });
+  });
+  const wio = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      entry.target.classList.add("fx8-in");
+      wio.unobserve(entry.target);
+    }
+  }, { threshold: 0.3 });
+  titles.forEach((h) => { if (h.querySelector(".fx8-word")) wio.observe(h); });
+}
+
+if (fxFine && fxTier() === "ultra") {
+  const meteor = () => {
+    if (!document.hidden) {
+      const m = document.createElement("span");
+      m.className = "ultra-meteor";
+      m.style.left = `${15 + Math.random() * 70}vw`;
+      m.style.top = `${-4 + Math.random() * 20}vh`;
+      document.body.appendChild(m);
+      setTimeout(() => m.remove(), 1250);
+    }
+    setTimeout(meteor, 6000 + Math.random() * 7000);
+  };
+  setTimeout(meteor, 3500);
+
+  // Floating glass chips on the home hero.
+  const hero = document.querySelector(".nh-hero");
+  if (hero && !hero.querySelector(".ultra-chip")) {
+    [["₹0 · Free forever", 1], ["14,592 batches unlocked", 2], ["No sign-up · Ever", 3]].forEach(([text, n]) => {
+      const chip = document.createElement("span");
+      chip.className = `ultra-chip ultra-chip-${n}`;
+      chip.setAttribute("aria-hidden", "true");
+      chip.textContent = text;
+      hero.appendChild(chip);
+    });
+  }
+}
+
 /* ----------------------------- command palette ---------------------------- */
 
 /**

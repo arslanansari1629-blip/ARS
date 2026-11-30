@@ -12897,3 +12897,93 @@ html[data-perf="lite"] .card:not(.reveal), html[data-perf="lite"] .feature:not(.
 html[data-perf="lite"] .topbar, html[data-perf="lite"] .eyebrow,
 html[data-perf="lite"] .cta-banner { animation: none; }
 html.page-hidden .eyebrow, html.page-hidden .cta-banner { animation-play-state: paused; }
+
+/* ==========================================================================
+   AURORA ULTRA FX — WAVE EIGHT: cinema & kinetic type.
+   A whisper of animated film grain over the whole stage (the
+   retired body::after returns as a 3%-opacity cinema screen),
+   meteors that streak the aurora every few seconds, section
+   headlines that rise word-by-word out of masks as they reveal,
+   and a rotating conic beam riding the cursor ring. The JS half
+   (ui.js wave-eight block) splits only plain-text headings —
+   authored words, restored exactly, just wrapped — and schedules
+   the meteors on the ultra tier. Grain and meteors are pure
+   atmosphere: pointer-events none, content never waits on them.
+   ========================================================================== */
+
+/* ---------- animated film grain ---------- */
+body::after {
+  content: "";
+  display: block;
+  position: fixed;
+  inset: -60px;
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0.032;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.85'/%3E%3C/svg%3E");
+  animation: fx8-grain 0.9s steps(4) infinite;
+}
+@keyframes fx8-grain {
+  0% { transform: translate(0, 0); }
+  25% { transform: translate(-18px, 12px); }
+  50% { transform: translate(14px, -16px); }
+  75% { transform: translate(-10px, -8px); }
+  100% { transform: translate(0, 0); }
+}
+
+/* ---------- meteors (spans injected by ui.js) ---------- */
+.ultra-meteor {
+  position: fixed;
+  width: 150px; height: 2px;
+  border-radius: 99px;
+  pointer-events: none;
+  z-index: 1;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.95), rgba(245, 158, 11, 0.55) 45%, transparent);
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.5);
+  transform: rotate(-32deg);
+  animation: fx8-meteor 1.15s linear forwards;
+}
+@keyframes fx8-meteor {
+  from { translate: 0 0; opacity: 0; }
+  12% { opacity: 1; }
+  to { translate: -46vw 30vh; opacity: 0; }
+}
+
+/* ---------- kinetic word-rise headlines (spans wrapped by ui.js) ---------- */
+.fx8-word { display: inline-block; overflow: hidden; vertical-align: bottom; padding-bottom: 0.12em; margin-bottom: -0.12em; }
+.fx8-word-in {
+  display: inline-block;
+  transform: translateY(115%) rotate(2.5deg);
+  transition: transform 0.7s var(--ease) calc(var(--d, 0) * 55ms);
+  will-change: transform;
+}
+.fx8-in .fx8-word-in { transform: translateY(0) rotate(0); }
+
+/* ---------- rotating beam on the cursor ring ---------- */
+@property --fx8-ang { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+.ultra-cursor-ring::before {
+  content: "";
+  position: absolute; inset: -2px;
+  border-radius: inherit;
+  padding: 2px;
+  background: conic-gradient(from var(--fx8-ang), transparent 0 55%, rgba(255, 255, 255, 0.95) 78%, rgba(245, 158, 11, 0.9) 88%, transparent 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: fx8-spin 3.6s linear infinite;
+  pointer-events: none;
+}
+@keyframes fx8-spin { to { --fx8-ang: 360deg; } }
+
+/* ---------- guards: calm devices stay calm ---------- */
+@media (prefers-reduced-motion: reduce) {
+  body::after, .ultra-cursor-ring::before { animation: none; }
+  body::after { display: none; }
+  .ultra-meteor { display: none !important; }
+  .fx8-word-in { transition: none; transform: none; }
+}
+html[data-perf="lite"] body::after { display: none; }
+html[data-perf="lite"] .ultra-meteor { display: none !important; }
+html[data-perf="lite"] .fx8-word-in { transition: none; transform: none; }
+html[data-perf="lite"] .ultra-cursor-ring::before, html[data-perf="balanced"] .ultra-meteor { display: none; }
+html.page-hidden body::after, html.page-hidden .ultra-cursor-ring::before { animation-play-state: paused; }
