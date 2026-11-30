@@ -338,3 +338,17 @@ html[data-theme="dark"] .nh-title {
 }
 html[data-perf="lite"] .nh-hero::before, html[data-perf="lite"] .nh-hero::after,
 html[data-perf="lite"] .platform-card::after { animation: none; display: none; }
+
+/* ---- AURORA ULTRA FX — WAVE THREE (landing) ---- */
+.platform-card {
+  background:
+    radial-gradient(320px circle at var(--mx, 50%) var(--my, 50%), rgba(245, 158, 11, 0.14), transparent 65%),
+    linear-gradient(var(--card), var(--card)) padding-box,
+    var(--ring-grad) border-box;
+}
+.nh-title { text-shadow: none; }
+.nh-stat, .nh-stats div { transition: transform 0.25s ease, box-shadow 0.3s ease; }
+.nh-stats div:hover { transform: translateY(-4px) scale(1.03); box-shadow: var(--glow, 0 12px 32px -10px rgba(228, 87, 46, 0.45)); }
+@media (prefers-reduced-motion: reduce) {
+  .nh-stats div:hover { transform: none; }
+}

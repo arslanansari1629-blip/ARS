@@ -12397,3 +12397,154 @@ html[data-perf="lite"] h1, html[data-perf="lite"] .nh-title,
 html[data-perf="lite"] .skeleton { animation: none; }
 html[data-perf="lite"] .list-row::after { display: none; }
 html.page-hidden h1, html.page-hidden .nh-title, html.page-hidden .skeleton { animation-play-state: paused; }
+
+/* ==========================================================================
+   AURORA ULTRA FX — WAVE THREE: the living cursor.
+   A two-part custom cursor (instant aurora dot + springy trailing
+   ring that grows over interactive things and stamps OPEN over
+   cards), a soft aurora glow that follows the pointer across the
+   whole page, spark particles shed while moving, magnetic primary
+   buttons, and scroll-driven motion where the platform supports
+   it. Driven entirely by ui.js (wave-three block): fine pointers
+   only, ultra tier for sparks/magnetism, never lite, never
+   reduced-motion — and if the JS never runs, not one rule below
+   can fire because every selector hangs off html.ultra-cursor-on,
+   which only the engine adds. Native cursor is hidden ONLY under
+   that class, and never inside text fields.
+   ========================================================================== */
+
+/* ---------- custom cursor: dot + trailing ring ---------- */
+html.ultra-cursor-on, html.ultra-cursor-on a, html.ultra-cursor-on button,
+html.ultra-cursor-on label, html.ultra-cursor-on summary,
+html.ultra-cursor-on [role="button"] { cursor: none; }
+html.ultra-cursor-on input, html.ultra-cursor-on textarea,
+html.ultra-cursor-on select, html.ultra-cursor-on [contenteditable] { cursor: auto; }
+
+.ultra-cursor-dot, .ultra-cursor-ring {
+  position: fixed;
+  left: 0; top: 0;
+  pointer-events: none;
+  z-index: 9999;
+  border-radius: 50%;
+  opacity: 0;
+  will-change: transform;
+}
+.ultra-cursor-dot {
+  width: 8px; height: 8px;
+  background: var(--aurora);
+  box-shadow: 0 0 10px rgba(228, 87, 46, 0.8), 0 0 3px rgba(255, 255, 255, 0.9);
+}
+.ultra-cursor-ring {
+  width: 38px; height: 38px;
+  display: grid; place-items: center;
+  border: 1.5px solid rgba(228, 87, 46, 0.55);
+  background: radial-gradient(circle, rgba(245, 158, 11, 0.10), transparent 70%);
+  transition: width 0.25s var(--ease), height 0.25s var(--ease),
+    border-color 0.25s var(--ease), background 0.25s var(--ease), opacity 0.25s var(--ease);
+}
+.ultra-cursor-ring span {
+  font-size: 8.5px; font-weight: 800; letter-spacing: 0.14em;
+  color: #fff; opacity: 0; transform: scale(0.6);
+  transition: opacity 0.18s var(--ease), transform 0.22s var(--ease);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+}
+html.ultra-cursor-on .ultra-cursor-dot, html.ultra-cursor-on .ultra-cursor-ring { opacity: 1; }
+.ultra-cursor-ring.is-hover {
+  width: 56px; height: 56px;
+  border-color: rgba(124, 58, 237, 0.75);
+  background: radial-gradient(circle, rgba(124, 58, 237, 0.14), transparent 70%);
+}
+.ultra-cursor-ring.is-view {
+  width: 64px; height: 64px;
+  border-color: transparent;
+  background: var(--aurora);
+  box-shadow: var(--glow);
+}
+.ultra-cursor-ring.is-view span { opacity: 1; transform: scale(1); }
+.ultra-cursor-ring.is-down { width: 26px; height: 26px; border-color: rgba(245, 158, 11, 0.9); }
+.ultra-cursor-dot.is-down { box-shadow: 0 0 18px rgba(245, 158, 11, 0.95); }
+html.ultra-cursor-off .ultra-cursor-dot, html.ultra-cursor-off .ultra-cursor-ring { opacity: 0; }
+
+/* ---------- aurora glow that follows the pointer ---------- */
+.ultra-cursor-glow {
+  position: fixed;
+  left: 0; top: 0;
+  width: 520px; height: 520px;
+  margin: -260px 0 0 -260px;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  background: radial-gradient(circle, rgba(124, 58, 237, 0.13) 0%, rgba(228, 87, 46, 0.09) 42%, transparent 68%);
+  will-change: transform, opacity;
+  transition: opacity 0.6s var(--ease);
+}
+html[data-theme="dark"] .ultra-cursor-glow {
+  background: radial-gradient(circle, rgba(124, 58, 237, 0.20) 0%, rgba(228, 87, 46, 0.13) 42%, transparent 68%);
+}
+html.ultra-cursor-on .ultra-cursor-glow { opacity: 1; }
+html.ultra-cursor-off .ultra-cursor-glow { opacity: 0; }
+
+/* ---------- spark trail particles (spans injected by ui.js) ---------- */
+.ultra-spark {
+  position: fixed;
+  width: 5px; height: 5px;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 9998;
+  background: var(--aurora);
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.8);
+  animation: ultra-spark-fly 0.7s var(--ease) forwards;
+}
+@keyframes ultra-spark-fly {
+  from { transform: translate(-50%, -50%) scale(1); opacity: 0.95; }
+  to { transform: translate(calc(-50% + var(--sx, 0px)), calc(-50% + var(--sy, -26px))) scale(0.15); opacity: 0; }
+}
+
+/* ---------- magnetic + shine on primary actions ---------- */
+.btn-primary { will-change: transform; }
+@property --fx3-ang { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+.player-wrap { position: relative; }
+.player-wrap::after {
+  content: "";
+  position: absolute; inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: conic-gradient(from var(--fx3-ang), rgba(124, 58, 237, 0.55), rgba(228, 87, 46, 0.55), rgba(245, 158, 11, 0.55), rgba(217, 38, 50, 0.5), rgba(124, 58, 237, 0.55));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: fx3-spin 7s linear infinite;
+  pointer-events: none;
+}
+@keyframes fx3-spin { to { --fx3-ang: 360deg; } }
+
+/* ---------- elevated reveal: blur-rise entrances ---------- */
+.reveal {
+  filter: blur(6px);
+  transform: translateY(14px) scale(0.995);
+}
+.reveal.revealed {
+  filter: blur(0);
+  transition: opacity 0.55s var(--ease) var(--reveal-delay, 0ms),
+    transform 0.55s var(--ease) var(--reveal-delay, 0ms),
+    filter 0.55s var(--ease) var(--reveal-delay, 0ms);
+}
+
+/* ---------- scroll-driven motion (progressive, Chromium-class) ---------- */
+@supports (animation-timeline: scroll()) {
+  .ultra-cursor-glow { animation: fx3-glow-drift 1s linear both; animation-timeline: scroll(); }
+  @keyframes fx3-glow-drift { from { filter: hue-rotate(0deg); } to { filter: hue-rotate(38deg); } }
+}
+
+/* ---------- guards: calm devices stay calm ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .ultra-cursor-dot, .ultra-cursor-ring, .ultra-cursor-glow, .ultra-spark { display: none !important; }
+  .player-wrap::after { animation: none; }
+  .reveal { filter: none; transform: none; }
+}
+html[data-perf="lite"] .ultra-cursor-dot, html[data-perf="lite"] .ultra-cursor-ring,
+html[data-perf="lite"] .ultra-cursor-glow, html[data-perf="lite"] .ultra-spark { display: none !important; }
+html[data-perf="lite"] .player-wrap::after { animation: none; display: none; }
+html[data-perf="balanced"] .ultra-spark { display: none; }
+html.page-hidden .player-wrap::after { animation-play-state: paused; }

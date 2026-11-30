@@ -59,6 +59,20 @@ test("wave-two FX: view transitions, spotlight, ripple — all gated", async () 
   assert.match(landing, /--ultra-ang/, "the rotating platform ring regressed");
 });
 
+test("wave-three FX: living cursor, sparks, magnetism — all gated", async () => {
+  const css = await read("public/assets/arsvibe.css");
+  assert.match(css, /WAVE THREE/, "the wave-three layer is missing");
+  assert.match(css, /ultra-cursor-ring/, "the trailing cursor ring regressed");
+  assert.match(css, /ultra-cursor-glow/, "the pointer glow regressed");
+  assert.match(css, /ultra-spark-fly/, "the spark trail regressed");
+  assert.match(css, /html\.ultra-cursor-on input/, "text fields must keep their native cursor");
+  assert.match(css, /data-perf="lite"\] \.ultra-cursor-dot/, "wave three ignores the lite tier");
+  const ui = await read("public/assets/ui.js");
+  assert.match(ui, /ultra-cursor-on/, "the cursor engine never arms");
+  assert.match(ui, /fxTier\(\) === "ultra"/, "sparks/magnetism are not gated to the ultra tier");
+  assert.match(ui, /is-view/, "the OPEN cursor state over cards regressed");
+});
+
 test("the manifest is an advanced PWA manifest", async () => {
   const manifest = JSON.parse(await read("public/manifest.webmanifest"));
   assert.ok(

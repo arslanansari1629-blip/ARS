@@ -124,6 +124,98 @@ if (fxFine && typeof requestAnimationFrame === "function") {
   });
 }
 
+/* ------------------- Ultra FX wave three: the living cursor ------------------- */
+/*
+ * The CSS half (AURORA ULTRA FX — WAVE THREE in arsvibe.css) styles
+ * three injected elements: an instant aurora dot, a springy trailing
+ * ring (grows over interactive things, stamps OPEN over cards) and
+ * a page-wide glow that breathes along behind the pointer. This
+ * engine only lerps coordinates in one rAF loop. Gates: fine
+ * pointer + no reduced-motion (fxFine), never the lite tier, sparks
+ * and magnetism are ultra-tier only, and the loop idles the moment
+ * the pointer leaves the window. If anything here throws, the
+ * native cursor is untouched — html.ultra-cursor-on is added only
+ * after every element exists.
+ */
+if (fxFine && fxTier() !== "lite" && typeof requestAnimationFrame === "function") {
+  try {
+    const dot = document.createElement("div");
+    dot.className = "ultra-cursor-dot";
+    dot.setAttribute("aria-hidden", "true");
+    const ring = document.createElement("div");
+    ring.className = "ultra-cursor-ring";
+    ring.setAttribute("aria-hidden", "true");
+    ring.innerHTML = "<span>OPEN</span>";
+    const glow = document.createElement("div");
+    glow.className = "ultra-cursor-glow";
+    glow.setAttribute("aria-hidden", "true");
+    document.body.append(dot, ring, glow);
+    document.documentElement.classList.add("ultra-cursor-on", "ultra-cursor-off");
+
+    let tx = innerWidth / 2, ty = innerHeight / 2;
+    let dx = tx, dy = ty, rx = tx, ry = ty, gx = tx, gy = ty;
+    let seen = false;
+    let lastSpark = 0;
+    const loop = () => {
+      dx += (tx - dx) * 0.4; dy += (ty - dy) * 0.4;
+      rx += (tx - rx) * 0.16; ry += (ty - ry) * 0.16;
+      gx += (tx - gx) * 0.055; gy += (ty - gy) * 0.055;
+      dot.style.transform = `translate3d(${dx}px, ${dy}px, 0) translate(-50%, -50%)`;
+      ring.style.transform = `translate3d(${rx}px, ${ry}px, 0) translate(-50%, -50%)`;
+      glow.style.transform = `translate3d(${gx}px, ${gy}px, 0)`;
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+
+    document.addEventListener("pointermove", (e) => {
+      tx = e.clientX; ty = e.clientY;
+      if (!seen) { seen = true; dx = rx = gx = tx; dy = ry = gy = ty; }
+      document.documentElement.classList.remove("ultra-cursor-off");
+      // Spark trail: ultra tier only, throttled, capped, self-cleaning.
+      const now = performance.now();
+      if (fxTier() === "ultra" && now - lastSpark > 50 && document.querySelectorAll(".ultra-spark").length < 16) {
+        lastSpark = now;
+        const s = document.createElement("span");
+        s.className = "ultra-spark";
+        s.style.left = `${tx}px`; s.style.top = `${ty}px`;
+        const size = 3 + Math.random() * 3.5;
+        s.style.width = s.style.height = `${size.toFixed(1)}px`;
+        s.style.setProperty("--sx", `${(Math.random() * 36 - 18).toFixed(0)}px`);
+        s.style.setProperty("--sy", `${(-14 - Math.random() * 22).toFixed(0)}px`);
+        document.body.appendChild(s);
+        setTimeout(() => s.remove(), 760);
+      }
+      // Magnetism: primary actions lean toward the pointer.
+      const mag = e.target && e.target.closest ? e.target.closest(".btn-primary, .cmdk-trigger") : null;
+      if (mag && fxTier() === "ultra") {
+        const r = mag.getBoundingClientRect();
+        const mx = (e.clientX - (r.left + r.width / 2)) * 0.22;
+        const my = (e.clientY - (r.top + r.height / 2)) * 0.28;
+        mag.style.transform = `translate(${mx.toFixed(1)}px, ${my.toFixed(1)}px)`;
+        mag.dataset.magnet = "1";
+      }
+    }, { passive: true });
+
+    document.addEventListener("pointerover", (e) => {
+      if (!e.target || !e.target.closest) return;
+      const view = e.target.closest(".batch-card, .platform-card");
+      const inter = e.target.closest("a, button, [role='button'], input, select, textarea, label, summary, .tab, .platform-chip");
+      ring.classList.toggle("is-view", !!view);
+      ring.classList.toggle("is-hover", !view && !!inter);
+    }, { passive: true });
+
+    document.addEventListener("pointerout", (e) => {
+      const mag = e.target && e.target.closest ? e.target.closest(".btn-primary, .cmdk-trigger") : null;
+      if (mag && mag.dataset.magnet) { mag.style.transform = ""; delete mag.dataset.magnet; }
+    }, { passive: true });
+
+    document.addEventListener("pointerdown", () => { ring.classList.add("is-down"); dot.classList.add("is-down"); });
+    document.addEventListener("pointerup", () => { ring.classList.remove("is-down"); dot.classList.remove("is-down"); });
+    document.documentElement.addEventListener("mouseleave", () => document.documentElement.classList.add("ultra-cursor-off"));
+    document.documentElement.addEventListener("mouseenter", () => document.documentElement.classList.remove("ultra-cursor-off"));
+  } catch { /* the native cursor carries on, unharmed */ }
+}
+
 /* ----------------------------- command palette ---------------------------- */
 
 /**
