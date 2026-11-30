@@ -5,7 +5,7 @@ import downloadHandler from "../lib/download-route.mjs";
 import { resolveStream, parseFolder, fetchSchedule } from "../lib/api-data.mjs";
 import { explainNoVideo } from "../lib/playback.mjs";
 import { resolveViaEduHubPi } from "../lib/eduhubpi.mjs";
-import { resolveToken } from "../lib/pw-auth.mjs";
+import { tokenState } from "../lib/pw-auth.mjs";
 
 /**
  * Fallback lane: when our own signer ladder cannot sign a lecture
@@ -19,7 +19,7 @@ async function eduhubpiPlan(batch, id, detail) {
     title: (detail && detail.title) || "",
     poster: (detail && detail.thumbnail) || "",
   }).catch(() => null);
-  if (!got) return null;
+  if (!got || got.drm) return null;
   if (got.processing) {
     return {
       playable: false,
@@ -195,6 +195,27 @@ export default async function handler(req, res) {
         });
       }
 
+      // Outage fast lane, asked *before* the schedule: the schedule
+      // read costs seconds the player does not have, and the lane
+      // needs only batch + id (the watch page loads titles and notes
+      // on its own parallel call anyway). tokenState() reads the
+      // cache without minting — asking resolveToken() here used to
+      // spend a whole mint race (up to ~12 s cold) just to learn
+      // what this line knows for free. An env-pinned real token
+      // disables the lane-first order: our own ladder outranks it.
+      if (batch && id && !(typeof process !== "undefined" && process.env && process.env.PW_TOKEN)) {
+        const src = tokenState().source || "";
+        if (src === "built-in fallback" || /\(stale\)$/.test(src)) {
+          const lane = await eduhubpiPlan(batch, id, null);
+          if (lane && lane.playable) {
+            return json(res, 200, { success: true, ...lane, resolvedFrom: "" }, 60);
+          }
+          if (lane && lane.preparing) {
+            return json(res, 200, { success: true, ...lane, resolvedFrom: "" }, 0);
+          }
+        }
+      }
+
       const sched = await readSchedule(batch, subject, id);
       detail = sched.detail;
       rawUrl = sched.rawUrl;
@@ -246,29 +267,6 @@ export default async function handler(req, res) {
           },
           60
         );
-      }
-    }
-
-    // Outage fast lane: when the only token this site holds is the
-    // built-in fallback (every mint down, every signer 403ing it),
-    // walking our own ladder first would spend the whole probe budget
-    // re-proving a known refusal before the backup lane is asked.
-    // Ask the lane first; the moment a real token exists again this
-    // branch stops firing and the normal ladder resumes on its own.
-    if (batch && id) {
-      try {
-        const { source } = await resolveToken();
-        if (source === "built-in fallback" || /\(stale\)$/.test(source || "")) {
-          const lane = await eduhubpiPlan(batch, id, detail);
-          if (lane && lane.playable) {
-            return json(res, 200, { success: true, ...lane, resolvedFrom: rawUrl }, 60);
-          }
-          if (lane && lane.preparing) {
-            return json(res, 200, { success: true, ...lane, resolvedFrom: rawUrl }, 0);
-          }
-        }
-      } catch {
-        /* token state unknown: fall through to the normal ladder */
       }
     }
 

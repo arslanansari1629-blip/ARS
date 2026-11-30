@@ -41,6 +41,50 @@ const batchId = qs("batch");
   }
 })();
 
+/**
+ * Resolve-on-hover: the seconds a student spends reading the lecture
+ * list are free server time. When a row is hovered, touched or
+ * focused, ask /api/stream to resolve that lecture in the background
+ * (the answer is discarded — its job is to warm the resolver caches
+ * on both sides), so the click that follows opens in about a second
+ * instead of paying the whole signing chain. One ask per lecture per
+ * page; archive rows carry their own URL and are skipped.
+ */
+const prefetched = new Set();
+function prefetchStream(id) {
+  if (!id || archiveMode || prefetched.has(id)) return;
+  prefetched.add(id);
+  fetch(
+    `/api/stream?batch=${encodeURIComponent(batchId)}&subject=${encodeURIComponent(subjectSlug)}&id=${encodeURIComponent(id)}`,
+    { headers: { Accept: "application/json" }, keepalive: true }
+  ).catch(() => {});
+}
+document.addEventListener(
+  "pointerover",
+  (e) => {
+    const a = e.target && e.target.closest ? e.target.closest('a[href*="/watch.html"]') : null;
+    if (!a) return;
+    try {
+      prefetchStream(new URL(a.href).searchParams.get("id"));
+    } catch {
+      /* a malformed href has nothing to warm */
+    }
+  },
+  { passive: true }
+);
+document.addEventListener(
+  "focusin",
+  (e) => {
+    const a = e.target && e.target.closest ? e.target.closest('a[href*="/watch.html"]') : null;
+    if (!a) return;
+    try {
+      prefetchStream(new URL(a.href).searchParams.get("id"));
+    } catch {
+      /* as above */
+    }
+  }
+);
+
 const subjectSlug = qs("subject");
 /**
  * A chapter reached from a Khazana archive.

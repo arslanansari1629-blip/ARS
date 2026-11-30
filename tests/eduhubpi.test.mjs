@@ -41,6 +41,7 @@ test("a resolved lecture returns its CORS-open playback URL", async () => {
   const got = await resolveViaEduHubPi(VID, BID, { force: true });
   assert.equal(got.url, "https://eduhubpi-video-api.onrender.com/api/videos/stream?u=abc");
   assert.equal(got.expiresAt, 1796052802000);
+  assert.equal(got.drm, false);
 });
 
 test("a processing job is reported as retryable, not as a failure", async () => {
