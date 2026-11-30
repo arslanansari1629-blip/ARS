@@ -534,6 +534,39 @@ async function dppListRoute(req, res, params) {
   const asked = String(params.subject || "").trim();
   if (!batch || !asked) return badRequest(res, "batch and subject are required.");
 
+  // Chapter known? Read that chapter's papers *first*, before any
+  // index walk: the native DPP index is guest-walled (it has never
+  // once answered for this site), and walking it plus the subject's
+  // 32 chapters spent the subrequest budget before the one chapter
+  // that mattered was ever read — the shelf reported empty with the
+  // papers sitting in it. One contents read is the whole cost here,
+  // and the papers it names are marked by our own reader, which is
+  // the half of the test that actually has to work.
+  const wantedChapter = String(params.chapter || "").trim();
+  if (/^[0-9a-f]{24}$/i.test(wantedChapter)) {
+    const out = await fetchChapterContents(batch, asked, wantedChapter, "DppNotes", 2).catch(() => null);
+    const papers = [];
+    for (const item of out?.items || []) {
+      for (const doc of item.docs || []) {
+        if (doc.url) papers.push({ url: doc.url, title: (doc.topic || item.title || doc.name || "DPP").trim() });
+      }
+    }
+    if (papers.length) {
+      return json(res, 200, {
+        success: true,
+        source: "papers",
+        batch,
+        batchSubjectId: asked,
+        items: papers.map((p) => ({ id: "", name: p.title, paperUrl: p.url, chapter: "" })),
+        total: papers.length,
+        page: 1,
+        pages: 1,
+        error: "",
+        note: "The chapter's DPP papers, marked by the built-in reader.",
+      });
+    }
+  }
+
   let batchSubjectId = asked;
   if (!/^[0-9a-f]{24}$/i.test(asked)) {
     const info = await fetchBatch(batch).catch(() => null);
