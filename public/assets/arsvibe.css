@@ -12149,3 +12149,162 @@ dialog, .modal, .sheet {
   .btn:hover, .batch-card:hover, .card:hover { transform: none; }
 }
 html[data-perf="lite"] .btn:hover, html[data-perf="lite"] .batch-card:hover, html[data-perf="lite"] .card:hover { transform: none; }
+
+/* ==========================================================================
+   AURORA ULTRA (full-UI refresh) — the extreme-advance skin.
+   Loaded last on purpose: it re-skins the whole product through the
+   existing tokens and components — glass surfaces, aurora gradients,
+   glow elevation, gradient hairlines — without renaming a single
+   token, class or platform colour, so all 27 pages, every platform
+   skin and the player inherit it at once. Content never depends on
+   any of this to be visible; the Adaptive Performance Engine still
+   wins (its lite/hidden rules above carry !important), and reduced
+   motion turns every animation here off.
+   ========================================================================== */
+
+:root {
+  --r: 18px;
+  --r-sm: 12px;
+  --aurora: linear-gradient(120deg, #7c3aed 0%, #e4572e 48%, #f59e0b 78%, #d92632 100%);
+  --aurora-soft: linear-gradient(120deg, rgba(124, 58, 237, 0.14), rgba(228, 87, 46, 0.12), rgba(245, 158, 11, 0.1), rgba(14, 124, 134, 0.1));
+  --glass: rgba(255, 253, 248, 0.72);
+  --glass-2: rgba(255, 253, 248, 0.55);
+  --glow: 0 10px 34px -10px rgba(228, 87, 46, 0.45), 0 4px 14px -6px rgba(124, 58, 237, 0.35);
+  --ring-grad: linear-gradient(135deg, rgba(124, 58, 237, 0.55), rgba(228, 87, 46, 0.5), rgba(245, 158, 11, 0.45));
+}
+html[data-theme="dark"] {
+  --glass: rgba(34, 29, 23, 0.66);
+  --glass-2: rgba(34, 29, 23, 0.5);
+  --glow: 0 10px 34px -10px rgba(240, 118, 58, 0.4), 0 4px 14px -6px rgba(124, 58, 237, 0.45);
+}
+
+/* ---------- ambient aurora stage ---------- */
+body::before {
+  background-size: 150% 150%;
+  animation: ultra-aurora 26s ease-in-out infinite alternate;
+}
+@keyframes ultra-aurora {
+  from { background-position: 0% 0%, 100% 0%, 50% 100%; }
+  to { background-position: 30% 12%, 70% 8%, 46% 88%; }
+}
+::selection { background: rgba(228, 87, 46, 0.32); }
+
+/* ---------- glass chrome ---------- */
+.topbar {
+  background: var(--glass);
+  backdrop-filter: blur(18px) saturate(1.5);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  border-bottom: 1px solid transparent;
+  background-image: linear-gradient(var(--glass), var(--glass)), var(--ring-grad);
+  background-origin: border-box;
+  background-clip: padding-box, border-box;
+}
+.side {
+  background: var(--glass-2);
+  backdrop-filter: blur(20px) saturate(1.4);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+}
+.side-link { border-radius: 12px; transition: background 0.18s var(--ease), color 0.18s var(--ease), transform 0.18s var(--ease); }
+.side-link:hover { transform: translateX(2px); }
+.side-link.active {
+  background: var(--aurora-soft);
+  box-shadow: inset 0 0 0 1px rgba(228, 87, 46, 0.28), var(--glow);
+}
+
+/* ---------- buttons: aurora + sheen ---------- */
+.btn { border-radius: 12px; }
+.btn-primary {
+  background: var(--aurora);
+  background-size: 160% 160%;
+  border: 0;
+  color: #fff;
+  box-shadow: var(--glow);
+  position: relative;
+  overflow: hidden;
+  transition: background-position 0.45s var(--ease), transform 0.16s var(--ease), box-shadow 0.25s var(--ease);
+}
+.btn-primary:hover { background-position: 90% 50%; transform: translateY(-1px); }
+.btn-primary:active { transform: translateY(0) scale(0.99); }
+.btn-primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.35) 50%, transparent 70%);
+  transform: translateX(-120%);
+  transition: transform 0.6s var(--ease);
+  pointer-events: none;
+}
+.btn-primary:hover::after { transform: translateX(120%); }
+.btn-ghost {
+  background: var(--glass-2);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--hair-2);
+}
+.btn-ghost:hover { border-color: rgba(228, 87, 46, 0.5); box-shadow: var(--glow); }
+
+/* ---------- cards & rows: depth + gradient ring on hover ---------- */
+.card, .batch-card, .list-row, .doc-row {
+  border-radius: var(--r);
+}
+.card, .batch-card {
+  background: linear-gradient(var(--card), var(--card)) padding-box, var(--ring-grad) border-box;
+  border: 1px solid transparent;
+  transition: transform 0.22s var(--ease), box-shadow 0.3s var(--ease);
+}
+.card:hover, .batch-card:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--lift-3), var(--glow);
+}
+.list-row { transition: background 0.18s var(--ease), transform 0.18s var(--ease), box-shadow 0.25s var(--ease); }
+.list-row:hover { transform: translateX(3px); box-shadow: var(--glow); }
+
+/* ---------- type: gradient display headings ---------- */
+h1 {
+  background: linear-gradient(100deg, var(--ink) 20%, var(--blue-ink) 55%, var(--blue) 80%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+html[data-theme="dark"] h1 {
+  background: linear-gradient(100deg, var(--ink) 15%, #ffb37e 55%, #f0763a 85%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+/* ---------- forms: glass + glow focus ---------- */
+input, select, textarea {
+  border-radius: 12px;
+}
+input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, a:focus-visible {
+  outline: none;
+  box-shadow: var(--focus), var(--glow);
+}
+
+/* ---------- tabs, chips, pills ---------- */
+.tab { border-radius: 999px; transition: background 0.18s var(--ease), color 0.18s var(--ease), box-shadow 0.25s var(--ease); }
+.tab.active { background: var(--aurora-soft); box-shadow: inset 0 0 0 1px rgba(228, 87, 46, 0.35), var(--glow); }
+.pill, .badge-live, .badge-soon, .count-chip {
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+/* ---------- scrollbar ---------- */
+* { scrollbar-width: thin; scrollbar-color: rgba(228, 87, 46, 0.55) transparent; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #7c3aed, #e4572e, #f59e0b); border-radius: 99px; }
+*::-webkit-scrollbar-track { background: transparent; }
+
+/* ---------- player frame joins the skin ---------- */
+.player-wrap {
+  border-radius: 22px;
+  box-shadow: var(--lift-3), 0 0 0 1px rgba(124, 58, 237, 0.22), 0 18px 50px -18px rgba(124, 58, 237, 0.45);
+}
+
+/* ---------- reduced motion: spectacle off, clarity stays ---------- */
+@media (prefers-reduced-motion: reduce) {
+  body::before { animation: none; }
+  .btn-primary, .btn-primary::after, .card, .batch-card, .list-row, .side-link { transition: none; }
+  .card:hover, .batch-card:hover, .list-row:hover, .btn-primary:hover { transform: none; }
+}
