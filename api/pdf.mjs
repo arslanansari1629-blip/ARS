@@ -560,7 +560,18 @@ async function dppListRoute(req, res, params) {
      answers; the rest are the chapter page's job. */
   if (!list.ok) {
     const chaptersOut = await fetchChapters(batch, asked).catch(() => null);
-    const chapters = (chaptersOut?.chapters || []).slice(0, 6);
+    const allChapters = chaptersOut?.chapters || [];
+    // The chapter page knows exactly which chapter the student is in:
+    // ask for that chapter's papers first. The old walk read the
+    // subject's first six chapters in order and stopped — on a subject
+    // whose DPPs start at chapter 9 (Work Power Energy in Arjuna JEE),
+    // the shelf came back empty even though three papers were sitting
+    // in the chapter on screen.
+    const wanted = String(params.chapter || "").trim();
+    const chapters = [
+      ...allChapters.filter((c) => c.id === wanted),
+      ...allChapters.filter((c) => c.id !== wanted).slice(0, 6),
+    ];
     for (const chapter of chapters) {
       const out = await fetchChapterContents(batch, asked, chapter.id, "DppNotes", 1).catch(() => null);
       if (!out?.ok) continue;
@@ -594,7 +605,7 @@ async function dppListRoute(req, res, params) {
       page: 1,
       pages: 1,
       error: list.error || "",
-      fallback: { chapters: chapters.length, papers: 0 },
+      fallback: { chapters: allChapters.length, papers: 0 },
     });
   }
 

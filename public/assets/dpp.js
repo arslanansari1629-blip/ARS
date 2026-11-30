@@ -134,7 +134,7 @@ async function loadPaper(attempt = 0) {
         ? `/api/pdf?quiz=${encodeURIComponent(quizId)}&name=${encodeURIComponent(paperName || "")}` +
           `&batch=${encodeURIComponent(batchId || "")}&subject=${encodeURIComponent(subjectSlug || "")}` +
           `&chapter=${encodeURIComponent(chapterId || "")}`
-        : `/api/pdf?dpp=${encodeURIComponent(paperUrl)}`,
+        : `/api/pdf?dpp=${encodeURIComponent(paperUrl)}&name=${encodeURIComponent(paperName || "")}`,
       { signal: AbortSignal.timeout(25000) }
     );
     const data = await res.json().catch(() => ({}));
@@ -190,14 +190,27 @@ function pdfHref() {
 
 function fail(message) {
   loading.hidden = true;
-  introTitle.textContent = "This paper could not be read";
-  introNote.innerHTML = `${esc(message)} <br /><br />
-    <button class="btn btn-primary btn-sm" type="button" id="dppRetry">Read the paper again</button>
+  // A class-notes PDF sent here by a stray Practice tap is not a
+  // broken paper — it was never a test. Say that, and make the
+  // reading door the primary action instead of a retry that will
+  // fail the same way forever.
+  const notATest = /no questions|too large|not a pdf|scan|text layer|unreadable/i.test(message || "");
+  introTitle.textContent = notATest ? "This file is not a test paper" : "This paper could not be read";
+  const shown = notATest
+    ? "It looks like notes or reading material rather than a question paper, so there is nothing to attempt or mark here. You can still read it as a PDF."
+    : message;
+  introNote.innerHTML = `${esc(shown)} <br /><br />
+    ${
+      notATest && paperUrl
+        ? `<a class="btn btn-primary btn-sm" href="${esc(pdfHref())}" target="_blank" rel="noopener">Open the PDF instead</a>
+    <a class="btn btn-ghost btn-sm" href="${esc(backHref())}">Back to the chapter</a>`
+        : `<button class="btn btn-primary btn-sm" type="button" id="dppRetry">Read the paper again</button>
     <a class="btn btn-ghost btn-sm" href="${esc(backHref())}">Back to the chapter</a>${
       paperUrl
         ? `
     <a class="btn btn-ghost btn-sm" href="${esc(pdfHref())}" target="_blank" rel="noopener">Open the PDF instead</a>`
         : ""
+    }`
     }`;
   document.getElementById("dppRetry")?.addEventListener("click", () => {
     introNote.innerHTML = "Reading the paper again…";

@@ -294,8 +294,13 @@ function docRow(doc) {
   // reader shows, so the copy that is kept is the copy that will open.
   const keep = `/api/media?url=${encodeURIComponent(doc.url)}`;
   // Only the questions of a DPP tab are a test; a class note is not.
+  // The tab alone is not proof, either: PW attaches the lecture's
+  // class-notes PDF inside DPP items too, and those rows used to get
+  // a Practice button that sent a notes file to the test reader,
+  // which (correctly) found no questions in it and dead-ended.
+  const looksLikeDpp = /dpp/i.test(`${doc.note || ""} ${doc.topic || ""} ${doc.name || ""}`);
   const practice =
-    type === "DppNotes"
+    type === "DppNotes" && looksLikeDpp
       ? `<a class="btn btn-primary btn-sm" href="${esc(practiceUrl(doc))}"
            title="Attempt this paper and get it marked">Practice</a>`
       : "";
@@ -681,7 +686,11 @@ async function loadDppQuizzes(chapterItems = []) {
     const docs = [];
     for (const item of chapterItems || []) {
       for (const doc of item.docs || []) {
-        if (doc.url) docs.push(doc);
+        if (!doc.url) continue;
+        // Same gate as the row renderer: a class-notes attachment
+        // riding inside a DPP item is reading material, not a test.
+        if (!/dpp/i.test(`${doc.note || ""} ${doc.topic || ""} ${doc.name || ""} ${item.title || ""}`)) continue;
+        docs.push(doc);
       }
     }
     if (!docs.length) return;
@@ -702,7 +711,7 @@ async function loadDppQuizzes(chapterItems = []) {
 
   try {
     const res = await fetch(
-      `/api/pdf?dppList=1&batch=${encodeURIComponent(batchId)}&subject=${encodeURIComponent(subjectSlug)}`
+      `/api/pdf?dppList=1&batch=${encodeURIComponent(batchId)}&subject=${encodeURIComponent(subjectSlug)}&chapter=${encodeURIComponent(chapterId)}`
     );
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.success || !data.items?.length) {
