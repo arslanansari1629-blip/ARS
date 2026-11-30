@@ -107,17 +107,10 @@ const prevBtn = $("prevBtn");
 const nextBtn = $("nextBtn");
 const pipBtn = $("pipBtn");
 const fullscreenBtn = $("fullscreenBtn");
-const fitBtn = $("fitBtn");
 const skipBackBtn = $("skipBackBtn");
 const skipFwdBtn = $("skipFwdBtn");
-const restartBtn = $("restartBtn");
 const muteBtn = $("muteBtn");
 const volumeSlider = $("volume");
-const speedStep = $("speedStep");
-const speedDown = $("speedDown");
-const speedUp = $("speedUp");
-const speedRate = $("speedRate");
-const speedRateText = $("speedRateText");
 const nowState = $("nowState");
 const nowTitle = $("nowTitle");
 const nowProgress = $("nowProgress");
@@ -127,7 +120,6 @@ const nowPlay = $("nowPlay");
 const nowBack = $("nowBack");
 const nowFwd = $("nowFwd");
 const qualitySelect = $("quality");
-const loopBtn = $("loopBtn");
 const statsBtn = $("statsBtn");
 const settingsBtn = $("settingsBtn");
 const playerMenu = $("playerMenu");
@@ -1238,11 +1230,6 @@ bigPlayBtn?.addEventListener("click", () => {
   pro.play();
 });
 
-restartBtn?.addEventListener("click", () => {
-  pro?.seek(0);
-  pro?.play();
-});
-
 skipBackBtn?.addEventListener("click", () => seekBy(-10));
 skipFwdBtn?.addEventListener("click", () => seekBy(10));
 prevBtn?.addEventListener("click", () => goToLecture(-1));
@@ -1326,43 +1313,10 @@ positionLabel?.addEventListener("click", () => {
 muteBtn?.addEventListener("click", () => pro?.toggleMute());
 volumeSlider?.addEventListener("input", () => pro?.setVolume(volumeSlider.value));
 
-/**
- * Speed: one control, three affordances.
- *
- * − and + step the rate through the same list the popover offers, the middle
- * reads the current rate and resets it to 1× when tapped, and `c` still cycles
- * for keyboard users. Stepping is clamped, not wrapped: holding "faster" at 2×
- * should sit still rather than snap back to 0.75×.
- */
-function stepSpeed(delta) {
-  const current = Number(video.playbackRate) || 1;
-  const i = SPEEDS.indexOf(current);
-  const from = i >= 0 ? i : 1;
-  const next = SPEEDS[Math.min(SPEEDS.length - 1, Math.max(0, from + delta))];
-  if (next == null) return;
-  pro?.setRate(next);
-  markSpeed(next);
-  markSpeedStep(next);
-  flash(`${next}×`);
-}
-
-function markSpeedStep(rate) {
-  if (!speedRateText) return;
-  speedRateText.textContent = `${Number(rate)}×`;
-  speedRate?.classList.toggle("off-standard", Number(rate) !== 1);
-}
-
-speedDown?.addEventListener("click", () => stepSpeed(-1));
-speedUp?.addEventListener("click", () => stepSpeed(1));
-speedRate?.addEventListener("click", () => {
-  pro?.setRate(1);
-  markSpeed(1);
-  markSpeedStep(1);
-  flash("1×");
-});
+/* Speed lives in the settings menu (and on the `c` key): the bar used to
+   carry a three-button stepper as well, which was pure clutter. */
 
 function markSpeed(rate) {
-  markSpeedStep(rate);
   for (const group of [menuSpeed]) {
     group?.querySelectorAll("button[data-speed]").forEach((b) => {
       b.classList.toggle("active", Number(b.dataset.speed) === Number(rate));
@@ -1411,18 +1365,15 @@ document.addEventListener("click", () => setMenu(false));
 menuSpeed?.addEventListener("click", (e) => {
   const btn = e.target.closest("button[data-speed]");
   if (!btn) return;
-  pro?.setRate(btn.dataset.speed);
-  markSpeed(Number(btn.dataset.speed));
+  const rate = Number(btn.dataset.speed);
+  // Before the engine exists (stream still resolving) the element itself
+  // holds the rate, so a speed picked early is honoured when it attaches.
+  if (pro) pro.setRate(rate);
+  else if (video) video.playbackRate = rate;
+  markSpeed(rate);
 });
 
 /** ±N seconds, from the popover's skip row. */
-playerMenu?.addEventListener("click", (e) => {
-  const fwd = e.target.closest("button[data-forward]");
-  const back = e.target.closest("button[data-back]");
-  if (fwd) seekBy(Number(fwd.dataset.forward));
-  if (back) seekBy(-Number(back.dataset.back));
-});
-
 $("menuStats")?.addEventListener("click", () => {
   setMenu(false);
   toggleStats();
@@ -1536,12 +1487,6 @@ function showSavedAction(title) {
   });
 }
 
-loopBtn?.addEventListener("click", () => {
-  video.loop = !video.loop;
-  loopBtn.classList.toggle("active", video.loop);
-  toast(video.loop ? "Looping this lecture" : "Loop off");
-});
-
 /** Toggle the stream inspector. Reachable from the popover and the `i` key. */
 function toggleStats(force) {
   statsVisible = typeof force === "boolean" ? force : !statsVisible;
@@ -1611,37 +1556,6 @@ async function toggleFullscreen() {
   }
 }
 fullscreenBtn?.addEventListener("click", toggleFullscreen);
-
-/**
- * Fit to screen: how the picture meets the glass, in three shapes.
- *   fit     — the whole lecture visible, bars where the screen disagrees
- *   fill    — the screen full, edges cropped (phone held close, TV)
- *   stretch — the screen full, picture pulled to its corners
- * The mode lives on the stage (`data-fit`), so it holds in fullscreen
- * too, and every control stays in the bar in every mode — the bar
- * wraps instead of dropping buttons. The choice is remembered.
- */
-const FIT_MODES = [
-  { id: "fit", label: "Fit — pura lecture dikhega" },
-  { id: "fill", label: "Fill — screen bharega, kinare crop" },
-  { id: "stretch", label: "Stretch — poori screen par" },
-];
-function applyFit(mode) {
-  if (stage) stage.dataset.fit = mode;
-  fitBtn?.classList.toggle("active", mode !== "fit");
-  try { localStorage.setItem("arsvibe.player.fit", mode); } catch { /* private mode */ }
-}
-function cycleFit() {
-  const cur = (stage && stage.dataset.fit) || "fit";
-  const next = FIT_MODES[(FIT_MODES.findIndex((m) => m.id === cur) + 1) % FIT_MODES.length];
-  applyFit(next.id);
-  flash(next.label);
-}
-fitBtn?.addEventListener("click", cycleFit);
-try {
-  const savedFit = localStorage.getItem("arsvibe.player.fit");
-  if (savedFit && FIT_MODES.some((m) => m.id === savedFit)) applyFit(savedFit);
-} catch { /* private mode */ }
 
 /**
  * Fullscreen: get out of the way.
@@ -1736,7 +1650,6 @@ document.addEventListener("keydown", (e) => {
       flash(video.muted ? "Muted" : "Unmuted");
     },
     f: () => toggleFullscreen(),
-    t: () => cycleFit(),
     o: () => pipBtn && pipBtn.click(),
     c: () => {
       const i = SPEEDS.indexOf(Number(video.playbackRate));
@@ -1915,21 +1828,6 @@ function warmNextLecture(s) {
     .catch(() => {
       /* warming is best-effort */
     });
-}
-
-/** Zero-Buffer toggle: stored as a pref, applied to the live engine too. */
-const zbSelect = $("zbSelect");
-if (zbSelect) {
-  zbSelect.value = getPrefs().zeroBuffer === false ? "off" : "on";
-  zbSelect.addEventListener("change", () => {
-    const on = zbSelect.value !== "off";
-    setPref("zeroBuffer", on);
-    if (pro && pro.hls) {
-      pro.hls.config.maxBufferLength = on ? 180 : 90;
-      pro.hls.config.maxMaxBufferLength = on ? 600 : 240;
-    }
-    toast(on ? "Zero-Buffer on — minutes of lecture kept ahead" : "Zero-Buffer off");
-  });
 }
 
 /* ------------------------------ up next --------------------------------- */

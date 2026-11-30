@@ -675,12 +675,14 @@ export class ProPlayer {
     // playhead and let ABR sacrifice quality the instant the buffer starves.
     // A stall needs the network to fail for the whole buffer; at three
     // minutes that is an outage, not a wobble.
-    const zb = this.prefs.get().zeroBuffer !== false;
-    // Buffer-Free sizing follows the screen (device.js has already
-    // classified it): a laptop on Wi-Fi holds ten minutes of lecture
-    // ahead of the playhead — a stall then needs a ten-minute outage,
-    // not a wobble. A phone holds less: the same protection, sized to
-    // a mobile data plan and a smaller memory.
+    const zb = true; // Zero-Buffer Pro is always on — there is no off switch.
+    // Zero-Buffer Pro sizing follows the screen (device.js has already
+    // classified it): five minutes of lecture ahead of the playhead on
+    // a big screen, three on a phone — a stall then needs a minutes-
+    // long outage, not a wobble, while memory stays sane (150 MB cap,
+    // not the quarter-gigabyte the old ten-minute target could hold).
+    // The first fragment is still the smallest rendition, prefetched,
+    // so the first frame lands as fast as the old configuration's did.
     let onPhone = false;
     try {
       onPhone = typeof document !== "undefined" && document.documentElement.dataset.device === "phone";
@@ -688,10 +690,13 @@ export class ProPlayer {
     const hls = new Hls({
       // A lecture is watched in long stretches: keep a real read-ahead buffer so
       // an ordinary network wobble never reaches the screen.
-      maxBufferLength: zb ? (onPhone ? 240 : 600) : 90,
-      maxMaxBufferLength: zb ? (onPhone ? 720 : 1800) : 240,
-      maxBufferSize: (zb ? (onPhone ? 120 : 250) : 90) * 1000 * 1000,
-      backBufferLength: 90,
+      maxBufferLength: onPhone ? 180 : 300,
+      maxMaxBufferLength: onPhone ? 360 : 600,
+      maxBufferSize: (onPhone ? 80 : 150) * 1000 * 1000,
+      backBufferLength: 60,
+      // A fragment that fails to append is a decoder hiccup, not a death:
+      // retry the append before any error is allowed to go fatal.
+      appendErrorMaxRetry: 6,
       // When the buffer is starving, do not wait for the ideal fragment:
       // switch down fast and keep the picture moving.
       maxStarvationDelay: 4,
@@ -727,7 +732,7 @@ export class ProPlayer {
       startFragPrefetch: true,
       abrBandWidthFactor: 0.85,
       abrBandWidthUpFactor: 0.7,
-      fragLoadingMaxRetry: zb ? 10 : 6,
+      fragLoadingMaxRetry: 10,
       manifestLoadingMaxRetry: 6,
       levelLoadingMaxRetry: 6,
       // Retry gaps in hundreds of milliseconds: the signer answers in about
@@ -869,8 +874,8 @@ export class ProPlayer {
         abr: { autoSwitchBitrate: { video: true }, initialBitrate: { video: 800 } },
         buffer: {
           fastSwitchEnabled: true,
-          stableBufferTime: this.prefs.get().zeroBuffer !== false ? 60 : 30,
-          bufferTimeAtTopQuality: 90,
+          stableBufferTime: 90,
+          bufferTimeAtTopQuality: 150,
         },
       },
     });
@@ -890,8 +895,8 @@ export class ProPlayer {
         player.updateSettings({
           streaming: {
             buffer: {
-              stableBufferTime: Math.min(180, (this.prefs.get().zeroBuffer !== false ? 60 : 30) * rate),
-              bufferTimeAtTopQuality: Math.min(240, 90 * rate),
+              stableBufferTime: Math.min(240, 90 * rate),
+              bufferTimeAtTopQuality: Math.min(300, 150 * rate),
             },
           },
         });

@@ -35,22 +35,21 @@ test("every page family loads the device system", () => {
   assert.match(css, /--app-height/);
 });
 
-test("the player has a Fit button and every mode keeps the buttons", () => {
+test("the player bar is a transport, not a dashboard", () => {
   const html = read("public/watch.html");
-  assert.match(html, /id="fitBtn"/);
+  for (const retired of ["fitBtn", "loopBtn", "restartBtn", "speedStep", "zbSelect"]) {
+    assert.ok(!html.includes(`id="${retired}"`), `the retired #${retired} came back to the bar`);
+  }
   const lecture = read("public/assets/lecture.js");
-  assert.match(lecture, /cycleFit/);
-  assert.match(lecture, /arsvibe\.player\.fit/, "the fit choice is not remembered");
+  assert.ok(!lecture.includes("cycleFit"), "the retired fit cycler came back");
   assert.match(lecture, /const target = root \|\| stage \|\| video/, "fullscreen must take the buttons with it");
   const css = read("public/assets/arsvibe.css");
-  assert.match(css, /\[data-fit="fill"\] video \{ object-fit: cover/);
-  assert.match(css, /\[data-fit="stretch"\] video \{ object-fit: fill/);
   assert.match(css, /#playerRoot:fullscreen/);
   assert.match(css, /\.player-bar \{ flex-wrap: wrap/, "the bar can still hide buttons off its edge");
 });
 
 test("buffer-free sizing follows the device", () => {
   const player = read("public/assets/player.js");
-  assert.match(player, /onPhone \? 240 : 600/, "read-ahead no longer reaches ten minutes on a big screen");
+  assert.match(player, /onPhone \? 180 : 300/, "read-ahead no longer follows the device class");
   assert.match(player, /dataset\.device/, "buffer sizing ignores the device classification");
 });

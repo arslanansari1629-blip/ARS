@@ -705,32 +705,30 @@ test("lecture page bootstraps a stream plan instead of erroring", async () => {
   dom.window.close();
 });
 
-test("the player ships a speed stepper and a now-playing transport", async () => {
+test("the player ships sheet speeds and a now-playing transport", async () => {
   const { doc, dom } = await render(
     "/watch.html?batch=698ad3519549b300a5e1cc6a&subject=physics-by-saleem-ahmad-sir-886822&id=6a6b462b26b614560bceb74b",
     { waitForSelector: "#docs .attach-row" }
   );
 
-  // Speed: one control with a readout, not six dead buttons in a phone tray.
-  assert.ok(doc.getElementById("speedStep"), "the speed stepper is missing");
-  assert.ok(doc.getElementById("speedDown"), "no slower control");
-  assert.ok(doc.getElementById("speedUp"), "no faster control");
+  // Speed lives in the settings sheet now: the bar stepper was clutter.
+  // The sheet's grid must still drive the real rate and mark itself active.
+  assert.ok(!doc.getElementById("speedStep"), "the retired bar speed stepper came back");
   assert.equal(doc.querySelectorAll(".player-bar .speed").length, 0, "the six-button row came back");
-
-  // Stepping changes the rate and the readout, and clamps at the ends.
-  const up = doc.getElementById("speedUp");
-  const down = doc.getElementById("speedDown");
-  const read = () => doc.getElementById("speedRateText").textContent;
-  assert.equal(read(), "1×");
-  up.click();
-  assert.equal(read(), "1.25×", "the + control did not step the rate");
-  down.click();
-  down.click();
-  assert.equal(read(), "0.75×", "the − control did not step the rate");
-  down.click();
-  assert.equal(read(), "0.75×", "the rate ran below the lowest speed");
-  doc.getElementById("speedRate").click();
-  assert.equal(read(), "1×", "tapping the rate did not reset it");
+  const videoEl = doc.getElementById("video");
+  const fast = doc.querySelector('#menuSpeed button[data-speed="1.5"]');
+  assert.ok(fast, "the settings sheet lost its 1.5x speed");
+  // The engine is constructed once the stream resolves; click until it answers.
+  const rateDeadline = Date.now() + 20000;
+  while (Number(videoEl.playbackRate) !== 1.5 && Date.now() < rateDeadline) {
+    fast.click();
+    if (Number(videoEl.playbackRate) === 1.5) break;
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  assert.equal(Number(videoEl.playbackRate), 1.5, "the sheet speed did not set the rate");
+  assert.ok(fast.classList.contains("active"), "the sheet does not mark the live speed");
+  doc.querySelector('#menuSpeed button[data-speed="1"]').click();
+  assert.equal(Number(videoEl.playbackRate), 1, "the sheet cannot return to 1x");
 
   // Now playing: the right column's own transport.
   const card = doc.getElementById("nowCard");
@@ -2557,15 +2555,16 @@ test("lectures live on the watch page now, and the engine is zero-buffer", async
   // and the next lecture's plan resolved before this one ends.
   const player = await (await nativeFetch(`${BASE}/assets/player.js`)).text();
   assert.match(player, /maxStarvationDelay: 4/, "ABR does not yield under starvation");
-  assert.match(player, /maxBufferLength: zb \? \(onPhone \? 240 : 600\) : 90/, "zero-buffer read-ahead is not configured");
+  assert.match(player, /maxBufferLength: onPhone \? 180 : 300/, "zero-buffer read-ahead is not configured");
   assert.match(player, /FRAG_BUFFERED/, "no proactive refill on buffered fragments");
   assert.match(player, /nextLoadLevel = this\.hls\.currentLevel - 1/, "stall refill does not drop a rendition");
   const lecture = await (await nativeFetch(`${BASE}/assets/lecture.js`)).text();
   assert.match(lecture, /function warmNextLecture/, "the next lecture is never preloaded");
   assert.match(lecture, /ars-next:/, "preloaded plans are not consumed on arrival");
-  assert.match(lecture, /zbSelect/, "the zero-buffer toggle is not wired");
+  assert.match(player, /const zb = true/, "zero-buffer is not always on");
+  assert.ok(!lecture.includes("zbSelect"), "the retired zero-buffer toggle came back");
   const watch = await (await nativeFetch(`${BASE}/watch.html`)).text();
-  for (const id of ["bufferChip", "bufferAhead", "zbSelect", "video", "embed"]) {
+  for (const id of ["bufferChip", "bufferAhead", "video", "embed"]) {
     assert.ok(watch.includes(`id="${id}"`), `watch page is missing #${id}`);
   }
   const css = await (await nativeFetch(`${BASE}/assets/arsvibe.css`)).text();

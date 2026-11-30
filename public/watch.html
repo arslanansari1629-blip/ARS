@@ -118,6 +118,7 @@
                  ahead of the playhead. If this number stays healthy, the
                  picture cannot stall. -->
             <div class="buffer-chip" id="bufferChip" hidden>⚡ <span id="bufferAhead">0s</span> buffered · <span id="bufferQuality">Auto</span></div>
+            <div class="player-chip stage-chip" id="streamHealth" style="display:none">Reconnecting…</div>
 
             <!-- Up next: shown when a lecture ends and the chapter has a
                  following one. A countdown, not a jump cut — the student can
@@ -149,9 +150,6 @@
               <svg class="i-play" width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
               <svg class="i-pause" width="17" height="17" viewBox="0 0 24 24" fill="currentColor" style="display:none"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>
             </button>
-            <button class="icon-btn" id="restartBtn" title="Restart (Home)" aria-label="Restart">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4v6h6"/><path d="M20 12a8 8 0 1 1-2.3-5.7L20 8"/></svg>
-            </button>
             <button class="icon-btn" id="skipBackBtn" title="Back 10 seconds (←)" aria-label="Back 10 seconds">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4 4 10l7 6V4Z"/><path d="M4 10h9a6 6 0 0 1 0 12"/></svg>
             </button>
@@ -167,26 +165,10 @@
               </button>
               <input class="volume-slider" id="volume" type="range" min="0" max="1" step="0.05" value="1"
                 title="Volume" aria-label="Volume" />
-              <span class="volume-readout" id="volumeReadout" aria-live="off">100</span>
             </div>
 
             <div class="bar-spacer"></div>
 
-            <!-- Six speed buttons in a phone-width tray were a row of dead
-                 targets: the tray is 320px and they needed more. One stepper
-                 shows the current rate and steps it, and the full list stays
-                 in the settings popover. -->
-            <div class="speed-step" id="speedStep" role="group" aria-label="Playback speed">
-              <button class="speed-step-btn" id="speedDown" type="button" title="Slower (c)" aria-label="Slower">
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M5 12h14"/></svg>
-              </button>
-              <button class="speed-step-rate" id="speedRate" type="button" title="Reset to 1× (c cycles)" aria-label="Playback speed, tap for 1×">
-                <span id="speedRateText">1×</span>
-              </button>
-              <button class="speed-step-btn" id="speedUp" type="button" title="Faster (c)" aria-label="Faster">
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-              </button>
-            </div>
 
             <button class="icon-btn icon-gear" id="settingsBtn" title="Playback settings" aria-label="Playback settings" aria-expanded="false">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.6 1.6M17 17l1.6 1.6M18.6 5.4 17 7M7 17l-1.6 1.6"/></svg>
@@ -222,21 +204,6 @@
                 </div>
               </div>
               <div class="menu-row">
-                <span>Skip</span>
-                <div class="menu-speed">
-                  <button data-forward="10">+10s</button>
-                  <button data-forward="30">+30s</button>
-                  <button data-back="10">−10s</button>
-                </div>
-              </div>
-              <div class="menu-row">
-                <span>Zero-Buffer</span>
-                <select id="zbSelect" class="menu-select" aria-label="Zero-buffer mode">
-                  <option value="on" selected>On — never stall</option>
-                  <option value="off">Off</option>
-                </select>
-              </div>
-              <div class="menu-row">
                 <span>Sleep timer</span>
                 <select class="quality-select" id="sleepSelect" title="Pause playback after a while" aria-label="Sleep timer">
                   <option value="0">Off</option>
@@ -253,24 +220,17 @@
               <button class="menu-link" id="menuStats">Stream statistics</button>
             </div>
 
-            <button class="icon-btn" id="loopBtn" title="Loop this lecture (l)" aria-label="Loop">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
-            </button>
 
 
             <button class="icon-btn" id="pipBtn" title="Picture in picture (o)" aria-label="Picture in picture" style="display:none">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1"/></svg>
             </button>
 
-            <button class="icon-btn" id="fitBtn" title="Fit to screen (t): Fit → Fill → Stretch" aria-label="Fit to screen">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><rect x="9" y="9" width="6" height="6" rx="1"/></svg>
-            </button>
 
             <button class="icon-btn" id="fullscreenBtn" title="Fullscreen (f)" aria-label="Fullscreen">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
             </button>
 
-            <span class="player-chip" id="streamHealth" style="display:none">Reconnecting…</span>
           </div>
 
           <!-- live stream inspector -->

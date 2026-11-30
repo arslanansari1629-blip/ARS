@@ -26,8 +26,9 @@ test("the sign relay pins the last good signer and retries media cheaply", async
 
 test("the player reads five minutes ahead in zero-buffer mode", async () => {
   const player = await read("public/assets/player.js");
-  assert.match(player, /maxBufferLength: zb \? \(onPhone \? 240 : 600\) : 90/);
-  assert.match(player, /maxMaxBufferLength: zb \? \(onPhone \? 720 : 1800\) : 240/);
+  assert.match(player, /maxBufferLength: onPhone \? 180 : 300/);
+  assert.match(player, /maxMaxBufferLength: onPhone \? 360 : 600/);
+  assert.match(player, /const zb = true/, "zero-buffer is no longer always on");
   assert.match(player, /abrEwmaDefaultEstimate: 1500000/);
 });
 

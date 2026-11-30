@@ -12987,3 +12987,36 @@ html[data-perf="lite"] .ultra-meteor { display: none !important; }
 html[data-perf="lite"] .fx8-word-in { transition: none; transform: none; }
 html[data-perf="lite"] .ultra-cursor-ring::before, html[data-perf="balanced"] .ultra-meteor { display: none; }
 html.page-hidden body::after, html.page-hidden .ultra-cursor-ring::before { animation-play-state: paused; }
+
+/* ==========================================================================
+   PLAYER — ZERO-BUFFER PRO finish.
+   The bar is a transport now, not a dashboard: play, skip, time,
+   volume, settings, PiP, fullscreen. Everything else (speed,
+   quality, sleep, screenshot, download, stats) lives in the
+   settings sheet where it is used once per lecture. The status
+   chip moved onto the stage so "Reconnecting…" reads where the
+   eyes already are, and the buffer chip carries the aurora ring
+   as the live proof that minutes of lecture sit ahead.
+   ========================================================================== */
+.player-stage .stage-chip {
+  position: absolute;
+  top: 10px; left: 10px;
+  z-index: 7;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.player-bar .icon-btn { min-width: 40px; min-height: 40px; }
+.player-bar .icon-primary { transform: scale(1.12); }
+.scrubber:hover .scrubber-track, .scrubber:focus-visible .scrubber-track { height: 6px; }
+.scrubber-track { transition: height 0.18s var(--ease); }
+.buffer-chip {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(rgba(17, 23, 33, 0.82), rgba(17, 23, 33, 0.82)) padding-box,
+    var(--ring-grad) border-box;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .scrubber-track { transition: none; }
+}
