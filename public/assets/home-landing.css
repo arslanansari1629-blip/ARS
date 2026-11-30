@@ -432,3 +432,22 @@ html[data-perf="lite"] .ultra-chip { display: none; }
 @media (max-width: 560px) { .fx9-tele { grid-template-columns: repeat(2, minmax(102px, auto)); } .fx9-hud { gap: 14px; padding: 14px; } }
 @media (prefers-reduced-motion: reduce) { .fx9-orbit, .fx9-gear, .fx9-ignite-dot { animation: none; } .fx9-smoke { display: none; } }
 html[data-perf="lite"] .fx9-smoke, html[data-perf="lite"] .fx9-orbit, html[data-perf="lite"] .fx9-gear { display: none; }
+
+/* ---- AURORA ULTRA FX — WAVE TEN: REAL VFX (landing) ----
+   The post-production stack for the home hero: an additive particle
+   canvas (sparks/flames/embers/shockwave, engine in vfx.js), film
+   grain, a vignette, a pointer lens flare and cinematic letterbox
+   bars that close in while the burnout runs (.fx-burning). */
+.vfx-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+.vfx-vignette { position: absolute; inset: 0; pointer-events: none; z-index: 3; background: radial-gradient(ellipse 90% 78% at 50% 42%, transparent 55%, rgba(43, 24, 8, 0.16) 100%); }
+.vfx-grain { position: absolute; inset: -60px; pointer-events: none; z-index: 3; opacity: 0.055; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E"); animation: vfx-grain 0.9s steps(4) infinite; }
+@keyframes vfx-grain { 0% { transform: translate(0, 0); } 25% { transform: translate(-22px, 14px); } 50% { transform: translate(16px, -20px); } 75% { transform: translate(-12px, -10px); } 100% { transform: translate(0, 0); } }
+.vfx-flare { position: absolute; left: 0; top: 0; width: 380px; height: 380px; pointer-events: none; z-index: 3; opacity: 0; transition: opacity 0.45s ease; mix-blend-mode: screen; background: radial-gradient(circle at 50% 50%, rgba(255, 225, 170, 0.5), rgba(255, 170, 80, 0.16) 34%, transparent 68%); }
+.vfx-flare::after { content: ""; position: absolute; left: 50%; top: 50%; width: 150%; height: 2px; transform: translate(-50%, -50%); background: linear-gradient(90deg, transparent, rgba(255, 210, 140, 0.4), transparent); }
+.vfx-bar { position: absolute; left: 0; right: 0; height: 44px; background: #17100a; z-index: 4; pointer-events: none; transform: scaleY(0); transition: transform 0.7s cubic-bezier(0.7, 0, 0.2, 1); }
+.vfx-bar-top { top: 0; transform-origin: top; }
+.vfx-bar-bottom { bottom: 0; transform-origin: bottom; }
+.nh-hero.fx-burning .vfx-bar { transform: scaleY(1); }
+.nh-hero { overflow: hidden; }
+@media (prefers-reduced-motion: reduce) { .vfx-grain { animation: none; } .vfx-canvas, .vfx-flare { display: none; } }
+html[data-perf="lite"] .vfx-canvas, html[data-perf="lite"] .vfx-flare, html[data-perf="lite"] .vfx-grain { display: none; }

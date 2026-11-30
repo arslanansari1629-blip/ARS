@@ -78,6 +78,12 @@
 <main id="main">
   <section class="nh-hero">
     <canvas id="fx9Smoke" class="fx9-smoke" aria-hidden="true"></canvas>
+    <canvas id="vfxCanvas" class="vfx-canvas" aria-hidden="true"></canvas>
+    <div class="vfx-flare" id="vfxFlare" aria-hidden="true"></div>
+    <div class="vfx-vignette" aria-hidden="true"></div>
+    <div class="vfx-grain" aria-hidden="true"></div>
+    <div class="vfx-bar vfx-bar-top" aria-hidden="true"></div>
+    <div class="vfx-bar vfx-bar-bottom" aria-hidden="true"></div>
     <div class="fx9-orbit" aria-hidden="true"><span class="fx9-sat"></span></div>
     <svg class="fx9-gear fx9-gear-a" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 20a30 30 0 1 1 0 60 30 30 0 0 1 0-60Zm0 14a16 16 0 1 0 0 32 16 16 0 0 0 0-32Z"/><path d="M46 2h8l2 12h-12Zm46 44v8l-12 2V44ZM54 98h-8l-2-12h12ZM8 54H2v-8l12-2v12Z" transform="rotate(20 50 50)"/></svg>
     <svg class="fx9-gear fx9-gear-b" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 20a30 30 0 1 1 0 60 30 30 0 0 1 0-60Zm0 14a16 16 0 1 0 0 32 16 16 0 0 0 0-32Z"/><path d="M46 2h8l2 12h-12Zm46 44v8l-12 2V44ZM54 98h-8l-2-12h12ZM8 54H2v-8l12-2v12Z" transform="rotate(20 50 50)"/></svg>
@@ -284,6 +290,7 @@
 
 <script type="module" src="/assets/landing.js"></script>
 <script type="module" src="/assets/ignition.js"></script>
+<script type="module" src="/assets/vfx.js"></script>
 <script type="module" src="/assets/shell.mjs"></script>
 <script type="module" src="/assets/ui.js"></script>
 <script type="module" src="/assets/telemetry.js"></script>

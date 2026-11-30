@@ -157,6 +157,9 @@
         burning = true;
         burnStart = performance.now();
         smokeBoost = 1.6;
+        // Wave ten: the same instant gets the full film treatment —
+        // sparks, flames, shockwave, camera shake, letterbox bars.
+        try { if (window.ArsVFX) window.ArsVFX.burst(1); } catch { /* VFX is optional */ }
         const t0 = actx.currentTime + 0.03;
         const DUR = 3.6;
 
