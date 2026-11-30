@@ -4,6 +4,42 @@ import hlsHandler from "../lib/hls.mjs";
 import downloadHandler from "../lib/download-route.mjs";
 import { resolveStream, parseFolder, fetchSchedule } from "../lib/api-data.mjs";
 import { explainNoVideo } from "../lib/playback.mjs";
+import { resolveViaEduHubPi } from "../lib/eduhubpi.mjs";
+import { resolveToken } from "../lib/pw-auth.mjs";
+
+/**
+ * Fallback lane: when our own signer ladder cannot sign a lecture
+ * (the November 2026 relay outage — every signer 403s the only token
+ * this site holds), ask the public EduHubPi API, which resolves PW
+ * lectures on its own infrastructure and serves a CORS-open stream.
+ * Returns a plan-shaped object, or null when the lane has nothing.
+ */
+async function eduhubpiPlan(batch, id, detail) {
+  const got = await resolveViaEduHubPi(id, batch).catch(() => null);
+  if (!got) return null;
+  if (got.processing) {
+    return {
+      playable: false,
+      kind: "hls",
+      url: "",
+      retryAfter: 20,
+      preparing: true,
+      reason:
+        "This lecture's stream is being prepared on the backup signing service. This page keeps retrying on its own — playback starts automatically when it is ready.",
+      ...(detail ? { lecture: detail } : {}),
+    };
+  }
+  return {
+    playable: true,
+    kind: "hls",
+    engine: "hls",
+    url: got.url,
+    renditions: [],
+    reason: "",
+    via: "eduhubpi",
+    ...(detail ? { lecture: detail } : {}),
+  };
+}
 
 /**
  * GET /api/stream?batch=&subject=&id=      → resolve a playable plan for a lecture
@@ -189,6 +225,10 @@ export default async function handler(req, res) {
       }
 
       if (!rawUrl) {
+        const lane = await eduhubpiPlan(batch, id, detail);
+        if (lane) {
+          return json(res, 200, { success: true, ...lane, resolvedFrom: "" }, lane.playable ? 60 : 0);
+        }
         return json(
           res,
           200,
@@ -202,6 +242,29 @@ export default async function handler(req, res) {
           },
           60
         );
+      }
+    }
+
+    // Outage fast lane: when the only token this site holds is the
+    // built-in fallback (every mint down, every signer 403ing it),
+    // walking our own ladder first would spend the whole probe budget
+    // re-proving a known refusal before the backup lane is asked.
+    // Ask the lane first; the moment a real token exists again this
+    // branch stops firing and the normal ladder resumes on its own.
+    if (batch && id) {
+      try {
+        const { source } = await resolveToken();
+        if (source === "built-in fallback" || /\(stale\)$/.test(source || "")) {
+          const lane = await eduhubpiPlan(batch, id, detail);
+          if (lane && lane.playable) {
+            return json(res, 200, { success: true, ...lane, resolvedFrom: rawUrl }, 60);
+          }
+          if (lane && lane.preparing) {
+            return json(res, 200, { success: true, ...lane, resolvedFrom: rawUrl }, 0);
+          }
+        }
+      } catch {
+        /* token state unknown: fall through to the normal ladder */
       }
     }
 
@@ -242,6 +305,20 @@ export default async function handler(req, res) {
         });
       }
       started.body?.cancel?.().catch?.(() => {});
+    }
+
+    // Our signer ladder could not sign this lecture: ask the backup
+    // lane before answering. A "processing" answer does not replace
+    // the plan — it only stretches the retry the player already makes.
+    if (!plan.playable && batch && id && !plan.drm && plan.kind !== "drm") {
+      const lane = await eduhubpiPlan(batch, id, detail);
+      if (lane && lane.playable) {
+        return json(res, 200, { success: true, ...lane, resolvedFrom: rawUrl }, 60);
+      }
+      if (lane && lane.preparing) {
+        plan.retryAfter = 20;
+        plan.reason = lane.reason;
+      }
     }
 
     // The schedule succeeded but no rendition answered: upstream signing is

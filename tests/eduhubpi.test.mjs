@@ -1,0 +1,76 @@
+/**
+ * The EduHubPi fallback lane: when our own signers refuse every token
+ * we hold, `/api/stream` asks the public EduHubPi API to resolve the
+ * lecture. These tests pin the lane's contract with a stubbed fetch —
+ * a resolved playback URL, a "processing" job answer, and a refusal —
+ * plus the id shape guard that keeps non-PW ids away from it.
+ */
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+import { resolveViaEduHubPi } from "../lib/eduhubpi.mjs";
+
+const VID = "69dce295b4ecb06768828339";
+const VID2 = "69dce295b4ecb06768828340";
+const VID3 = "69dce295b4ecb06768828341";
+const BID = "698ad3519549b300a5e1cc6a";
+
+function stubFetch(handler) {
+  const calls = [];
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    calls.push(url);
+    return handler(url, init);
+  };
+  return calls;
+}
+
+test("a resolved lecture returns its CORS-open playback URL", async () => {
+  stubFetch(async () =>
+    new Response(
+      JSON.stringify({
+        ok: true,
+        playback_url: "https://eduhubpi-video-api.onrender.com/api/videos/stream?u=abc",
+        stream_url: "https://qbg.b-s1-qbg.de5.net/x.docx?Policy=p",
+        expires_at: 1796052802,
+      }),
+      { status: 200, headers: { "content-type": "application/json" } }
+    )
+  );
+  const got = await resolveViaEduHubPi(VID, BID, { force: true });
+  assert.equal(got.url, "https://eduhubpi-video-api.onrender.com/api/videos/stream?u=abc");
+  assert.equal(got.expiresAt, 1796052802000);
+});
+
+test("a processing job is reported as retryable, not as a failure", async () => {
+  stubFetch(async () =>
+    new Response(JSON.stringify({ status: "processing", progress: 40 }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    })
+  );
+  const got = await resolveViaEduHubPi(VID2, BID, { force: true });
+  assert.equal(got.processing, true);
+  assert.equal(got.progress, 40);
+});
+
+test("a refusal returns null and is negative-cached briefly", async () => {
+  const calls = stubFetch(async () =>
+    new Response(JSON.stringify({ ok: false, error: "API Failed" }), {
+      status: 500,
+      headers: { "content-type": "application/json" },
+    })
+  );
+  assert.equal(await resolveViaEduHubPi(VID3, BID, { force: true }), null);
+  const before = calls.length;
+  assert.equal(await resolveViaEduHubPi(VID3, BID), null);
+  assert.equal(calls.length, before, "second ask inside the negative window must not fetch");
+});
+
+test("non-PW ids never reach the lane", async () => {
+  const calls = stubFetch(async () => new Response("{}", { status: 200 }));
+  assert.equal(await resolveViaEduHubPi("not-an-id", BID), null);
+  assert.equal(await resolveViaEduHubPi("", ""), null);
+  assert.equal(calls.length, 0);
+});
