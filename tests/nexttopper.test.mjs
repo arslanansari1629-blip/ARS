@@ -188,17 +188,22 @@ test("content view reports a truly empty folder as empty, not an error to retry"
 
 test("content view maps an upstream 404 (announced, unfilled batch) to empty", async () => {
   const realFetch = globalThis.fetch;
-  globalThis.fetch = async () => ({
-    ok: false,
-    status: 404,
-    headers: { get: () => "application/json" },
-    text: async () => JSON.stringify({ error: { code: "404", message: "The deployment could not be found" } }),
-  });
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    return {
+      ok: false,
+      status: 404,
+      headers: { get: () => "application/json" },
+      text: async () => JSON.stringify({ error: { code: "404", message: "The deployment could not be found" } }),
+    };
+  };
   try {
     resetNtCache();
     const out = await call({ view: "content", course: "264", folder: "0" });
     assert.equal(out.body.success, false);
     assert.equal(out.body.empty, true, "a 404 from all-content is an unfilled batch, not an outage");
+    assert.equal(calls, 1, "a definitive 404 must not fall through to the legacy bases");
   } finally {
     globalThis.fetch = realFetch;
     resetNtCache();
