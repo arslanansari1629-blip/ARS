@@ -46,6 +46,84 @@ if (!reduceMotion && typeof IntersectionObserver === "function") {
   });
 }
 
+/* --------------------- Ultra FX: spotlight, tilt, ripple --------------------- */
+/*
+ * Wave-two light effects. The CSS half (AURORA ULTRA FX in
+ * arsvibe.css) paints a radial spotlight wherever --mx/--my point;
+ * this half only moves those two numbers, adds a whisper of tilt to
+ * the home platform cards, and drops a ripple where a button is
+ * pressed. All of it is gated: fine pointers only, never on the lite
+ * perf tier, never for reduced-motion readers — and every handler is
+ * delegated, so lazily-rendered lists get the light for free.
+ */
+const fxTier = () => document.documentElement.dataset.perf || "ultra";
+const fxFine =
+  !reduceMotion &&
+  typeof matchMedia === "function" &&
+  matchMedia("(pointer: fine)").matches;
+
+if (fxFine && typeof requestAnimationFrame === "function") {
+  let spotEl = null;
+  let spotEv = null;
+  let spotTick = false;
+  document.addEventListener(
+    "pointermove",
+    (e) => {
+      const el = e.target && e.target.closest ? e.target.closest(".card, .batch-card, .list-row, .platform-card") : null;
+      if (!el || fxTier() === "lite") return;
+      spotEl = el;
+      spotEv = e;
+      if (spotTick) return;
+      spotTick = true;
+      requestAnimationFrame(() => {
+        spotTick = false;
+        if (!spotEl || !spotEv) return;
+        const r = spotEl.getBoundingClientRect();
+        spotEl.style.setProperty("--mx", `${(((spotEv.clientX - r.left) / Math.max(1, r.width)) * 100).toFixed(1)}%`);
+        spotEl.style.setProperty("--my", `${(((spotEv.clientY - r.top) / Math.max(1, r.height)) * 100).toFixed(1)}%`);
+      });
+    },
+    { passive: true }
+  );
+
+  // Tilt: a whisper, not a carnival ride — 4 degrees, platform cards only.
+  document.addEventListener(
+    "pointermove",
+    (e) => {
+      const el = e.target && e.target.closest ? e.target.closest(".platform-card") : null;
+      if (!el || fxTier() !== "ultra") return;
+      const r = el.getBoundingClientRect();
+      const rx = (((e.clientY - r.top) / Math.max(1, r.height)) - 0.5) * -4;
+      const ry = (((e.clientX - r.left) / Math.max(1, r.width)) - 0.5) * 4;
+      el.style.transform = `translateY(-5px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+    },
+    { passive: true }
+  );
+  document.addEventListener(
+    "pointerout",
+    (e) => {
+      const el = e.target && e.target.closest ? e.target.closest(".platform-card") : null;
+      if (el) el.style.transform = "";
+    },
+    { passive: true }
+  );
+
+  // Ripple where a button is pressed.
+  document.addEventListener("pointerdown", (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest(".btn") : null;
+    if (!btn || fxTier() === "lite") return;
+    const r = btn.getBoundingClientRect();
+    const d = Math.max(r.width, r.height);
+    const dot = document.createElement("span");
+    dot.className = "ripple";
+    dot.style.width = dot.style.height = `${d}px`;
+    dot.style.left = `${e.clientX - r.left - d / 2}px`;
+    dot.style.top = `${e.clientY - r.top - d / 2}px`;
+    btn.appendChild(dot);
+    setTimeout(() => dot.remove(), 700);
+  });
+}
+
 /* ----------------------------- command palette ---------------------------- */
 
 /**

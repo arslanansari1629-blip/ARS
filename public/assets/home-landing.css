@@ -290,3 +290,51 @@ html[data-theme="dark"] .nh-title {
   .platform-card { transition: none; }
   .platform-card:hover { transform: none; }
 }
+
+/* ---- AURORA ULTRA FX: hero blobs + rotating platform ring ---- */
+.nh-hero { position: relative; }
+.nh-hero::before, .nh-hero::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(46px);
+  pointer-events: none;
+  z-index: -1;
+}
+.nh-hero::before {
+  width: 340px; height: 340px; left: 6%; top: -30px;
+  background: radial-gradient(circle, rgba(124, 58, 237, 0.4), transparent 65%);
+  animation: ultra-blob 11s ease-in-out infinite alternate;
+}
+.nh-hero::after {
+  width: 300px; height: 300px; right: 5%; top: 22px;
+  background: radial-gradient(circle, rgba(228, 87, 46, 0.38), transparent 65%);
+  animation: ultra-blob 13s ease-in-out infinite alternate-reverse;
+}
+@keyframes ultra-blob {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(26px, 20px, 0) scale(1.12); }
+}
+@property --ultra-ang { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+.platform-card::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: conic-gradient(from var(--ultra-ang), transparent 0 62%, rgba(245, 158, 11, 0.85) 82%, rgba(228, 87, 46, 0.9) 92%, transparent 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  animation: ultra-spin 5s linear infinite;
+  pointer-events: none;
+}
+.platform-card:hover::after { opacity: 1; }
+@keyframes ultra-spin { to { --ultra-ang: 360deg; } }
+@media (prefers-reduced-motion: reduce) {
+  .nh-hero::before, .nh-hero::after, .platform-card::after { animation: none; }
+}
+html[data-perf="lite"] .nh-hero::before, html[data-perf="lite"] .nh-hero::after,
+html[data-perf="lite"] .platform-card::after { animation: none; display: none; }

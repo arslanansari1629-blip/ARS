@@ -12308,3 +12308,92 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
   .btn-primary, .btn-primary::after, .card, .batch-card, .list-row, .side-link { transition: none; }
   .card:hover, .batch-card:hover, .list-row:hover, .btn-primary:hover { transform: none; }
 }
+
+/* ==========================================================================
+   AURORA ULTRA FX — wave two: motion & light.
+   Pointer spotlight (driven by --mx/--my from ui.js), living gradient
+   type, cross-page view transitions, shimmering skeletons and click
+   ripples. Every moving part is decorative: remove this whole layer
+   and the site is identical, only quieter. The perf engine's lite
+   tier and reduced-motion both switch it off (guards at the end).
+   ========================================================================== */
+
+/* ---------- cross-page view transitions ---------- */
+@view-transition { navigation: auto; }
+::view-transition-old(root) { animation: ultra-vt-out 0.22s var(--ease) both; }
+::view-transition-new(root) { animation: ultra-vt-in 0.32s var(--ease) both; }
+@keyframes ultra-vt-out { to { opacity: 0; transform: translateY(-8px) scale(0.998); } }
+@keyframes ultra-vt-in { from { opacity: 0; transform: translateY(10px) scale(0.998); } }
+
+/* ---------- living gradient type ---------- */
+h1, .nh-title {
+  background-size: 220% 220%;
+  animation: ultra-grad-pan 9s ease-in-out infinite alternate;
+}
+@keyframes ultra-grad-pan {
+  from { background-position: 0% 40%; }
+  to { background-position: 90% 60%; }
+}
+
+/* ---------- pointer spotlight on cards ---------- */
+.card, .batch-card {
+  background:
+    radial-gradient(340px circle at var(--mx, 50%) var(--my, 50%), rgba(228, 87, 46, 0.13), transparent 65%),
+    linear-gradient(var(--card), var(--card)) padding-box,
+    var(--ring-grad) border-box;
+}
+.list-row { position: relative; }
+.list-row::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(300px circle at var(--mx, 50%) var(--my, 50%), rgba(124, 58, 237, 0.12), transparent 65%);
+  opacity: 0;
+  transition: opacity 0.25s var(--ease);
+  pointer-events: none;
+}
+.list-row:hover::after { opacity: 1; }
+
+/* ---------- click ripple (span injected by ui.js) ---------- */
+.btn { position: relative; overflow: hidden; }
+.btn .ripple {
+  position: absolute;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.45);
+  transform: scale(0);
+  animation: ultra-ripple 0.65s var(--ease) forwards;
+  pointer-events: none;
+}
+.btn-ghost .ripple, .btn:not(.btn-primary) .ripple { background: rgba(228, 87, 46, 0.25); }
+@keyframes ultra-ripple { to { transform: scale(2.6); opacity: 0; } }
+
+/* ---------- skeleton shimmer sweep ---------- */
+.skeleton {
+  background: linear-gradient(100deg, var(--card-2) 35%, rgba(228, 87, 46, 0.14) 50%, var(--card-2) 65%);
+  background-size: 220% 100%;
+  animation: ultra-shimmer 1.6s linear infinite;
+}
+@keyframes ultra-shimmer {
+  from { background-position: 180% 0; }
+  to { background-position: -80% 0; }
+}
+
+/* ---------- micro-interactions ---------- */
+.platform-chip, .tab, .icon-btn { transition: transform 0.14s var(--ease), background 0.18s var(--ease), box-shadow 0.25s var(--ease); }
+.platform-chip:active, .tab:active, .icon-btn:active { transform: scale(0.94); }
+.icon-btn:hover { box-shadow: var(--glow); }
+input { caret-color: var(--blue); }
+.batch-card .batch-thumb img, .batch-card img { transition: transform 0.5s var(--ease); }
+.batch-card:hover .batch-thumb img, .batch-card:hover img { transform: scale(1.05); }
+
+/* ---------- guards: calm devices stay calm ---------- */
+@media (prefers-reduced-motion: reduce) {
+  h1, .nh-title, .skeleton { animation: none; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+  .list-row::after { display: none; }
+}
+html[data-perf="lite"] h1, html[data-perf="lite"] .nh-title,
+html[data-perf="lite"] .skeleton { animation: none; }
+html[data-perf="lite"] .list-row::after { display: none; }
+html.page-hidden h1, html.page-hidden .nh-title, html.page-hidden .skeleton { animation-play-state: paused; }

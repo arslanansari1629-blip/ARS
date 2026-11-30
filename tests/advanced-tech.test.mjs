@@ -45,6 +45,20 @@ test("the Aurora Ultra skin skins the whole site and respects motion + perf tier
   assert.doesNotMatch(css + landing, /#4c1d95[^;]*--aurora/, "platform pigment leaked into the skin");
 });
 
+test("wave-two FX: view transitions, spotlight, ripple — all gated", async () => {
+  const css = await read("public/assets/arsvibe.css");
+  assert.match(css, /AURORA ULTRA FX/, "the FX layer is missing");
+  assert.match(css, /@view-transition \{ navigation: auto; \}/, "cross-page transitions regressed");
+  assert.match(css, /ultra-ripple/, "button ripples regressed");
+  assert.match(css, /data-perf="lite"/, "FX ignores the lite tier");
+  const ui = await read("public/assets/ui.js");
+  assert.match(ui, /--mx/, "the spotlight never receives pointer coordinates");
+  assert.match(ui, /fxTier\(\) !== "ultra"/, "tilt is not gated to the ultra tier");
+  const landing = await read("public/assets/home-landing.css");
+  assert.match(landing, /ultra-blob/, "hero blobs regressed");
+  assert.match(landing, /--ultra-ang/, "the rotating platform ring regressed");
+});
+
 test("the manifest is an advanced PWA manifest", async () => {
   const manifest = JSON.parse(await read("public/manifest.webmanifest"));
   assert.ok(
