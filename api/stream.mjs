@@ -74,6 +74,22 @@ async function eduhubpiPlan(batch, id, detail, subject, topicId = "") {
 }
 
 /**
+ * Await the lane with a hard wait-box. The lane's own fetch may hold
+ * for 25 s to register EduHubPi's job, but one /api/stream answer must
+ * land in seconds: when the box expires the caller answers "preparing"
+ * and the player polls — the next poll hits EduHubPi's by-then-warm
+ * cache. Returns the LANE_WAITING sentinel on timeout.
+ */
+const LANE_WAITING = Symbol("lane-waiting");
+async function awaitLane(promise, ms) {
+  if (!promise) return null;
+  return Promise.race([
+    promise,
+    new Promise((resolve) => setTimeout(() => resolve(LANE_WAITING), ms)),
+  ]);
+}
+
+/**
  * GET /api/stream?batch=&subject=&id=      → resolve a playable plan for a lecture
  * GET /api/stream?url=<signed video url>   → resolve from a known URL
  *
@@ -255,7 +271,20 @@ export default async function handler(req, res) {
       if (batch && id && !(typeof process !== "undefined" && process.env && process.env.PW_TOKEN)) {
         const src = tokenState().source || "";
         if (src === "built-in fallback" || /\(stale\)$/.test(src)) {
-          const lane = await lanePromise;
+          const lane = await awaitLane(lanePromise, 10000);
+          if (lane === LANE_WAITING) {
+            return json(res, 200, {
+              success: true,
+              playable: false,
+              kind: "hls",
+              url: "",
+              retryAfter: 2,
+              preparing: true,
+              reason:
+                "This lecture's stream is being prepared on the backup signing service. This page keeps retrying on its own — playback starts automatically when it is ready.",
+              resolvedFrom: "",
+            }, 0);
+          }
           if (lane && lane.playable) {
             return json(res, 200, { success: true, ...lane, resolvedFrom: "" }, 60);
           }
@@ -299,7 +328,21 @@ export default async function handler(req, res) {
       }
 
       if (!rawUrl) {
-        const lane = await (lanePromise || eduhubpiPlan(batch, id, detail, subjectId || subject, topicId));
+        let lane = await awaitLane(lanePromise || eduhubpiPlan(batch, id, detail, subjectId || subject, topicId), 8000);
+        if (lane === LANE_WAITING) {
+          return json(res, 200, {
+            success: true,
+            playable: false,
+            kind: "hls",
+            url: "",
+            retryAfter: 2,
+            preparing: true,
+            reason:
+              "This lecture's stream is being prepared on the backup signing service. This page keeps retrying on its own — playback starts automatically when it is ready.",
+            resolvedFrom: "",
+            ...(detail ? { lecture: detail } : {}),
+          }, 0);
+        }
         if (lane) {
           return json(res, 200, { success: true, ...lane, resolvedFrom: "" }, lane.playable ? 60 : 0);
         }
@@ -382,7 +425,12 @@ export default async function handler(req, res) {
     // lane before answering. A "processing" answer does not replace
     // the plan — it only stretches the retry the player already makes.
     if (!plan.playable && batch && id && !plan.drm && plan.kind !== "drm") {
-      const lane = await (lanePromise || eduhubpiPlan(batch, id, detail, subjectId || subject, topicId));
+      let lane = await awaitLane(lanePromise || eduhubpiPlan(batch, id, detail, subjectId || subject, topicId), 8000);
+      if (lane === LANE_WAITING) {
+        plan.preparing = true;
+        plan.retryAfter = 2;
+        lane = null;
+      }
       if (lane && lane.playable) {
         return json(res, 200, { success: true, ...lane, resolvedFrom: rawUrl }, 60);
       }
