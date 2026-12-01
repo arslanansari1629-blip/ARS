@@ -520,6 +520,148 @@ if (fxFine && document.documentElement.classList.contains("ultra-cursor-on")) {
   }, { passive: true });
 }
 
+/* ------------------- Ultra FX wave fourteen: CURSOR APEX ------------------- */
+/*
+ * The cursor grows from a pointer into an instrument:
+ * - a comet ribbon on its own canvas: the pointer's recent path drawn
+ *   as a tapering, additive stroke that smears out with the same
+ *   destination-out fade the VFX engine uses (ultra tier only);
+ * - context labels with judgement: PLAY over anything that leads to
+ *   the player, READ over PDFs, SOLVE over DPPs, OPEN over cards,
+ *   GO over primary actions — the ring reads the room so the reader
+ *   does not have to;
+ * - click bursts: a shock pulse + eight sparks with real directions;
+ * - idle satellites: two motes that start orbiting the ring after
+ *   2.2s of stillness, like a machine waiting politely;
+ * - speed hue: the faster the hand, the hotter the ring burns
+ *   (--ah slides the border/dot from ember to violet-white).
+ * Runs only on top of a living wave-three cursor; every piece is
+ * pooled/capped and the whole block is try-wrapped.
+ */
+if (fxFine && fxTier() !== "lite" && document.documentElement.classList.contains("ultra-cursor-on")) {
+  try {
+    const ring = document.querySelector(".ultra-cursor-ring");
+    const dot = document.querySelector(".ultra-cursor-dot");
+    const label = ring ? ring.querySelector("span") : null;
+    if (ring && dot && label) {
+      const ultra = fxTier() === "ultra";
+      let mx = innerWidth / 2, my = innerHeight / 2, lastMove = performance.now();
+      let px = mx, py = my;
+
+      // Idle satellites, injected into the ring.
+      for (const cls of ["apex-sat-a", "apex-sat-b"]) {
+        const i = document.createElement("i");
+        i.className = `apex-sat ${cls}`;
+        i.setAttribute("aria-hidden", "true");
+        ring.appendChild(i);
+      }
+
+      // Context labels: the ring reads the room.
+      const labelFor = (t) => {
+        if (!t || !t.closest) return "";
+        const tagged = t.closest("[data-cursor]");
+        if (tagged) return String(tagged.dataset.cursor || "").slice(0, 8).toUpperCase();
+        if (t.closest(".player-wrap, a[href*='watch'], a[href*='lecture']")) return "PLAY";
+        if (t.closest("a[href*='dpp'], a[href*='DPP']")) return "SOLVE";
+        if (t.closest("a[href$='.pdf'], a[href*='.pdf?'], a[href*='/pdf']")) return "READ";
+        if (t.closest(".platform-card, .batch-card, .nh-batch")) return "OPEN";
+        if (t.closest(".btn-primary")) return "GO";
+        return "";
+      };
+      document.addEventListener("pointerover", (e) => {
+        const word = labelFor(e.target);
+        ring.classList.toggle("is-apex", !!word);
+        if (word) label.textContent = word;
+        else if (!ring.classList.contains("is-play")) label.textContent = "OPEN";
+      }, { passive: true });
+
+      // Click bursts: pulse ring + spark fan, pooled by self-removal.
+      document.addEventListener("pointerdown", (e) => {
+        if (!ultra) return;
+        const pulse = document.createElement("span");
+        pulse.className = "apex-pulse";
+        pulse.style.left = `${e.clientX}px`; pulse.style.top = `${e.clientY}px`;
+        document.body.appendChild(pulse);
+        setTimeout(() => pulse.remove(), 620);
+        for (let i = 0; i < 8; i++) {
+          const sp = document.createElement("span");
+          sp.className = "apex-spark-p";
+          const a = (i / 8) * Math.PI * 2 + Math.random() * 0.5;
+          const d = 26 + Math.random() * 30;
+          sp.style.left = `${e.clientX}px`; sp.style.top = `${e.clientY}px`;
+          sp.style.setProperty("--dx", `${(Math.cos(a) * d).toFixed(0)}px`);
+          sp.style.setProperty("--dy", `${(Math.sin(a) * d).toFixed(0)}px`);
+          document.body.appendChild(sp);
+          setTimeout(() => sp.remove(), 560);
+        }
+      }, { passive: true });
+
+      // Magnetism for every real button, not just the primary ones.
+      document.addEventListener("pointermove", (e) => {
+        mx = e.clientX; my = e.clientY; lastMove = performance.now();
+        ring.classList.remove("is-idle");
+        if (!ultra || !e.target || !e.target.closest) return;
+        const mag = e.target.closest(".btn, .platform-chip, .tab, .icon-btn");
+        if (mag && !mag.dataset.magnet) {
+          const r = mag.getBoundingClientRect();
+          mag.style.transform = `translate(${((e.clientX - (r.left + r.width / 2)) * 0.14).toFixed(1)}px, ${((e.clientY - (r.top + r.height / 2)) * 0.18).toFixed(1)}px)`;
+          mag.dataset.magnet = "1";
+        }
+      }, { passive: true });
+      document.addEventListener("pointerout", (e) => {
+        const mag = e.target && e.target.closest ? e.target.closest(".btn, .platform-chip, .tab, .icon-btn") : null;
+        if (mag && mag.dataset.magnet) { mag.style.transform = ""; delete mag.dataset.magnet; }
+      }, { passive: true });
+
+      // Comet ribbon canvas + speed hue, one shared loop.
+      const cv = document.createElement("canvas");
+      cv.className = "apex-ribbon";
+      cv.setAttribute("aria-hidden", "true");
+      document.body.appendChild(cv);
+      const cx2 = cv.getContext("2d");
+      let W = 0, H = 0;
+      const sizeCanvas = () => {
+        W = cv.width = innerWidth; H = cv.height = innerHeight;
+      };
+      sizeCanvas();
+      addEventListener("resize", sizeCanvas, { passive: true });
+      const path = [];
+      const loopA = () => {
+        requestAnimationFrame(loopA);
+        const vx = mx - px, vy = my - py;
+        const speed = Math.hypot(vx, vy);
+        px += vx * 0.5; py += vy * 0.5;
+        // Speed hue: ember (24) at rest -> violet-white (275) at pace.
+        const hue = Math.round(24 + Math.min(1, speed / 46) * 251);
+        ring.style.setProperty("--ah", hue);
+        dot.style.setProperty("--ah", hue);
+        if (performance.now() - lastMove > 2200) ring.classList.add("is-idle");
+        if (!ultra) return;
+        path.push({ x: px, y: py });
+        if (path.length > 22) path.shift();
+        cx2.globalCompositeOperation = "destination-out";
+        cx2.fillStyle = "rgba(0,0,0,0.22)";
+        cx2.fillRect(0, 0, W, H);
+        if (path.length > 2 && speed > 1.2) {
+          cx2.globalCompositeOperation = "lighter";
+          cx2.lineCap = "round"; cx2.lineJoin = "round";
+          for (let i = 1; i < path.length; i++) {
+            const k = i / path.length;
+            cx2.strokeStyle = `hsla(${hue}, 95%, ${55 + k * 18}%, ${(k * 0.5).toFixed(2)})`;
+            cx2.lineWidth = Math.max(0.4, k * (2.4 + Math.min(6, speed * 0.1)));
+            cx2.beginPath();
+            cx2.moveTo(path[i - 1].x, path[i - 1].y);
+            cx2.lineTo(path[i].x, path[i].y);
+            cx2.stroke();
+          }
+        }
+        cx2.globalCompositeOperation = "source-over";
+      };
+      requestAnimationFrame(loopA);
+    }
+  } catch { /* waves three and six carry the cursor on */ }
+}
+
 /* ------------------- Ultra FX wave seven: dock & depth ------------------- */
 /*
  * The sidebar becomes a macOS-style dock: links swell and lean as
