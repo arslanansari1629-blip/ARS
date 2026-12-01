@@ -47,6 +47,6 @@ test("the show cannot trap the page: CSS failsafe and metallic mark", () => {
 });
 
 test("the service worker ships wave twelve to returning readers", () => {
-  assert.match(sw, /arsvibe-v85/, "cached-asset changes must bump the SW version");
+  assert.match(sw, /arsvibe-v86/, "cached-asset changes must bump the SW version");
   assert.match(sw, /"\/assets\/opening\.js"/, "opening module must be pre-cached in the shell");
 });

@@ -13131,3 +13131,53 @@ html[data-theme="dark"] ::-webkit-scrollbar-track { background: transparent; }
 /* The footer sinks into the stage; hairlines carry the structure. */
 html[data-theme="dark"] .footer { background: #000; border-top: 1px solid rgba(255, 255, 255, 0.08); }
 html[data-theme="dark"] .nh-ticker { background: rgba(255, 255, 255, 0.04); border-color: rgba(255, 255, 255, 0.07); }
+
+/* ==========================================================================
+   WAVE THIRTEEN-B — PREMIUM BLACK, FULL VOLUME (dark theme, site-wide)
+   --------------------------------------------------------------------------
+   Black is now the only UI (owner's call: the old light look is
+   retired), so the premium treatment goes full volume: a warmer
+   ambient bloom behind every page, a lit brand mark, brighter
+   gradient rings on cards, glowing live badges and display type
+   with real presence. Still token/shadow work only, still no
+   pseudo-element moves near the pinned brand strips.
+   ========================================================================== */
+
+html[data-theme="dark"] body::before {
+  background-image:
+    radial-gradient(58rem 36rem at 10% -10%, rgba(255, 145, 60, 0.16), transparent 62%),
+    radial-gradient(50rem 32rem at 90% -12%, rgba(90, 160, 255, 0.13), transparent 60%),
+    radial-gradient(64rem 42rem at 55% 118%, rgba(190, 110, 255, 0.1), transparent 62%),
+    radial-gradient(30rem 18rem at 78% 64%, rgba(255, 110, 80, 0.06), transparent 65%);
+}
+html[data-theme="dark"] .brand {
+  text-shadow: 0 0 22px rgba(255, 160, 80, 0.35);
+}
+html[data-theme="dark"] .brand-img {
+  filter: drop-shadow(0 0 14px rgba(255, 160, 80, 0.45)) brightness(1.12);
+}
+html[data-theme="dark"] .card, html[data-theme="dark"] .batch-card,
+html[data-theme="dark"] .platform-card {
+  background:
+    linear-gradient(var(--card), var(--card)) padding-box,
+    linear-gradient(140deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.04) 30%, rgba(255, 150, 80, 0.28) 78%, rgba(120, 170, 255, 0.22)) border-box;
+  border: 1px solid transparent;
+}
+html[data-theme="dark"] .badge-live, html[data-theme="dark"] .platform-live {
+  box-shadow: 0 0 16px -2px rgba(52, 255, 150, 0.55), inset 0 0 8px rgba(52, 255, 150, 0.25);
+}
+html[data-theme="dark"] h1 {
+  text-shadow: 0 0 34px rgba(255, 150, 70, 0.22);
+}
+html[data-theme="dark"] .nh-title {
+  text-shadow: 0 0 44px rgba(255, 150, 70, 0.28);
+}
+html[data-theme="dark"] .stat strong, html[data-theme="dark"] .nh-stats strong {
+  text-shadow: 0 0 18px rgba(255, 170, 90, 0.4);
+}
+html[data-theme="dark"] .side-link.active {
+  box-shadow: inset 0 0 0 1px rgba(255, 170, 90, 0.4), 0 0 20px -4px rgba(255, 150, 70, 0.55);
+}
+html[data-theme="dark"] .scroll-progress {
+  box-shadow: 0 0 14px rgba(255, 150, 70, 0.8);
+}

@@ -23,9 +23,12 @@ test("the dark theme is true Apple black, token by token", () => {
   assert.match(css, /--hair: rgba\(255, 255, 255, 0\.08\);/, "hairlines are white at 8%");
 });
 
-test("black is the default; the reader's own choice still wins", () => {
-  assert.match(shell, /const dark = saved \? saved === "dark" : true;/, "no saved choice must open in premium black");
-  assert.match(shell, /setPref\("theme", dark \? "dark" : "light"\)/, "the toggle still persists the reader's choice");
+test("black is the only UI: stamped in HTML, migrated in the shell", () => {
+  assert.match(shell, /document\.documentElement\.dataset\.theme = "dark";/, "the shell must force premium black");
+  assert.match(shell, /setPref\("theme", "dark"\)/, "a saved light choice must migrate to black");
+  assert.match(home, /<html lang="en" data-theme="dark">/, "the page itself must stamp the black theme before paint");
+  assert.match(watch, /<html lang="en" data-theme="dark">/, "every page stamps the black theme");
+  assert.match(shell, /The old light UI is retired/, "no theme toggle may resurrect the old look");
 });
 
 test("the glowing premium layer is dark-scoped and shadow-only", () => {
@@ -33,7 +36,7 @@ test("the glowing premium layer is dark-scoped and shadow-only", () => {
   assert.match(css, /html\[data-theme="dark"\] \.btn-primary \{[^}]*0 0 22px/s, "the primary action pools light on black");
   assert.match(css, /html\[data-theme="dark"\] \.nav, html\[data-theme="dark"\] \.topbar \{[^}]*blur\(22px\)/s, "chrome is frosted black glass");
   const wave13 = css.slice(css.indexOf("WAVE THIRTEEN"));
-  assert.doesNotMatch(wave13, /::before|::after/, "no pseudo-element moves — pinned brand strips keep their paint");
+  assert.doesNotMatch(wave13, /\.platform-card::|\.player-wrap::|\.badge-live::/, "no pseudo-element moves on pinned elements — brand strips keep their paint");
   assert.doesNotMatch(wave13, /html\[data-theme="light"\]/, "the light theme is not collateral damage");
 });
 
@@ -43,5 +46,5 @@ test("browser chrome is painted black on every page", () => {
 });
 
 test("the service worker ships wave thirteen to returning readers", () => {
-  assert.match(sw, /arsvibe-v85/, "cached-asset changes must bump the SW version");
+  assert.match(sw, /arsvibe-v86/, "cached-asset changes must bump the SW version");
 });

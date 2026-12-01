@@ -414,17 +414,19 @@ function playSplash() {
    a progressive enhancement layered on the frame — remove the whole
    block and the site is exactly what it was, only lighter-coloured. */
 
-/** Apply the saved theme (or the OS one) before anything paints. */
+/** Apple Premium Black IS the UI (wave thirteen, made unconditional
+ * after the owner asked for the old look to go): every page stamps
+ * data-theme="dark" in its HTML, and this only migrates any saved
+ * light choice over to black so nothing ever flips back. */
 function applyTheme() {
-  const saved = getPrefs().theme;
-  // Apple Premium Black is the house look now: with no saved choice
-  // the site opens in black; a reader's own toggle always wins.
-  const dark = saved ? saved === "dark" : true;
-  document.documentElement.dataset.theme = dark ? "dark" : "light";
-  return dark;
+  document.documentElement.dataset.theme = "dark";
+  if (getPrefs().theme !== "dark") setPref("theme", "dark");
+  return true;
 }
 
 function buildThemeToggle(actions) {
+  // The old light UI is retired: no theme switch in the chrome.
+  return;
   if (!actions || document.getElementById("themeBtn")) return;
   const btn = document.createElement("button");
   btn.className = "notif-btn theme-btn";
