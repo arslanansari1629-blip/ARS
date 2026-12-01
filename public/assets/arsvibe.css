@@ -13253,3 +13253,76 @@ html[data-theme="dark"] .scroll-progress {
 @media (prefers-reduced-motion: reduce) {
   .apex-ribbon, .apex-pulse, .apex-spark-p, .apex-sat { display: none; }
 }
+
+/* ==========================================================================
+   WAVE FIFTEEN — CURSOR APEX II + UI LIFE (site-wide)
+   --------------------------------------------------------------------------
+   Cursor states from the ui.js half: the prose I-beam, the charging
+   hold (a filling capacitor disc, --charge), the scroll cinch and
+   falling speed embers. UI life, pure CSS: a sheen that sweeps cards
+   on hover (.card::after was free — .card::before is the corner
+   tick and stays), the home nav compacting as the page scrolls, and
+   nav-link underlines that grow from the left instead of popping in.
+   ========================================================================== */
+
+.ultra-cursor-ring.is-text {
+  width: 3px; height: 26px; border-radius: 3px;
+  border-color: transparent;
+  background: hsla(var(--ah, 24), 90%, 64%, 0.9);
+  box-shadow: 0 0 10px hsla(var(--ah, 24), 95%, 60%, 0.7);
+}
+.ultra-cursor-ring.is-text span, .ultra-cursor-ring.is-text .apex-sat { opacity: 0; }
+.apex-charge {
+  position: absolute; inset: 4px;
+  border-radius: 50%;
+  background: radial-gradient(circle, hsla(var(--ah, 24), 95%, 62%, 0.5), hsla(var(--ah, 24), 95%, 55%, 0.12) 70%);
+  transform: scale(0);
+  pointer-events: none;
+}
+.ultra-cursor-ring.is-charging { border-color: hsla(var(--ah, 24), 95%, 70%, 1); }
+.ultra-cursor-ring.is-scrolling { width: 24px; height: 24px; }
+.apex-pulse.mega { animation: apex-pulse-mega 0.75s var(--ease) forwards; border-width: 3px; }
+@keyframes apex-pulse-mega {
+  from { transform: scale(0.4); opacity: 1; }
+  to { transform: scale(9); opacity: 0; }
+}
+.apex-ember {
+  position: fixed; z-index: 9998;
+  width: 4px; height: 4px; margin: -2px 0 0 -2px;
+  border-radius: 50%;
+  background: hsla(var(--ah, 24), 95%, 64%, 1);
+  box-shadow: 0 0 9px hsla(var(--ah, 24), 95%, 58%, 0.95);
+  pointer-events: none;
+  animation: apex-ember-fall 0.7s ease-in forwards;
+}
+@keyframes apex-ember-fall {
+  from { transform: translate(0, 0) scale(1); opacity: 1; }
+  to { transform: translate(var(--dx), 52px) scale(0.25); opacity: 0; }
+}
+
+/* ---------- UI life ---------- */
+.card::after {
+  content: "";
+  position: absolute; inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(115deg, transparent 32%, rgba(255, 255, 255, 0.14) 50%, transparent 68%);
+  transform: translateX(-130%);
+  transition: transform 0.7s var(--ease);
+  pointer-events: none;
+}
+.card:hover::after { transform: translateX(130%); }
+.nav-inner { transition: height 0.28s var(--ease); }
+.nav.scrolled .nav-inner { height: 48px; }
+.nav-links a {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-size: 0% 1.5px;
+  background-repeat: no-repeat;
+  background-position: 0 100%;
+  transition: background-size 0.3s var(--ease), color 0.2s var(--ease);
+  padding-bottom: 2px;
+}
+.nav-links a:hover, .nav-links a.active { background-size: 100% 1.5px; }
+@media (prefers-reduced-motion: reduce) {
+  .apex-ember, .apex-charge { display: none; }
+  .card::after, .nav-links a { transition: none; }
+}

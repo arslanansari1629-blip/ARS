@@ -662,6 +662,105 @@ if (fxFine && fxTier() !== "lite" && document.documentElement.classList.contains
   } catch { /* waves three and six carry the cursor on */ }
 }
 
+/* ------------------- Ultra FX wave fifteen: CURSOR APEX II + UI life ------------------- */
+/*
+ * Second apex movement, still riding the wave-three engine:
+ * - text beam: over prose the ring folds into a slim I-beam, the
+ *   cursor admitting "this is for reading, not clicking";
+ * - charge-on-hold: press and hold and the ring fills like a
+ *   capacitor (--charge via a rAF ramp); release past 60% and the
+ *   click burst goes mega;
+ * - speed embers: fast hands shed falling embers off the pointer;
+ * - scroll state: while the page scrolls the ring cinches down,
+ *   and a double-click answers with twin pulses.
+ * The UI half is pure CSS (wave fifteen in arsvibe.css): card sheen
+ * sweeps, a nav that compacts as you scroll, and underlines that
+ * grow instead of appearing. Gated exactly like wave fourteen.
+ */
+if (fxFine && fxTier() !== "lite" && document.documentElement.classList.contains("ultra-cursor-on")) {
+  try {
+    const ring = document.querySelector(".ultra-cursor-ring");
+    if (ring) {
+      const ultra = fxTier() === "ultra";
+      const charge = document.createElement("i");
+      charge.className = "apex-charge";
+      charge.setAttribute("aria-hidden", "true");
+      ring.appendChild(charge);
+
+      // Text beam over prose, never over controls.
+      document.addEventListener("pointerover", (e) => {
+        if (!e.target || !e.target.closest) return;
+        const inter = e.target.closest("a, button, [role='button'], input, select, textarea, label, summary, .tab, .platform-chip, .ultra-cursor-ring");
+        const prose = !inter && e.target.closest("p, h1, h2, h3, h4, li, td, blockquote, .platform-tag, .dim");
+        ring.classList.toggle("is-text", !!prose);
+      }, { passive: true });
+
+      // Charge-on-hold, with a mega release.
+      let holdAt = 0, holdRaf = 0;
+      const holdStep = () => {
+        const k = Math.min(1, (performance.now() - holdAt) / 650);
+        charge.style.transform = `scale(${k.toFixed(2)})`;
+        ring.style.setProperty("--charge", k.toFixed(2));
+        if (k < 1) holdRaf = requestAnimationFrame(holdStep);
+      };
+      document.addEventListener("pointerdown", (e) => {
+        ring.classList.add("is-charging");
+        holdAt = performance.now();
+        cancelAnimationFrame(holdRaf);
+        holdRaf = requestAnimationFrame(holdStep);
+        ring.dataset.holdX = e.clientX; ring.dataset.holdY = e.clientY;
+      });
+      document.addEventListener("pointerup", () => {
+        cancelAnimationFrame(holdRaf);
+        const k = Number(ring.style.getPropertyValue("--charge") || 0);
+        ring.classList.remove("is-charging");
+        charge.style.transform = "scale(0)";
+        ring.style.setProperty("--charge", "0");
+        if (ultra && k > 0.6 && ring.dataset.holdX) {
+          const pulse = document.createElement("span");
+          pulse.className = "apex-pulse mega";
+          pulse.style.left = `${ring.dataset.holdX}px`; pulse.style.top = `${ring.dataset.holdY}px`;
+          document.body.appendChild(pulse);
+          setTimeout(() => pulse.remove(), 800);
+        }
+      });
+
+      // Speed embers + scroll cinch + twin pulses.
+      let lx = 0, ly = 0, lastEmber = 0, scrollTimer = 0;
+      document.addEventListener("pointermove", (e) => {
+        const speed = Math.hypot(e.clientX - lx, e.clientY - ly);
+        lx = e.clientX; ly = e.clientY;
+        const now = performance.now();
+        if (ultra && speed > 26 && now - lastEmber > 46 && document.querySelectorAll(".apex-ember").length < 14) {
+          lastEmber = now;
+          const em = document.createElement("span");
+          em.className = "apex-ember";
+          em.style.left = `${e.clientX}px`; em.style.top = `${e.clientY}px`;
+          em.style.setProperty("--dx", `${(Math.random() * 30 - 15).toFixed(0)}px`);
+          document.body.appendChild(em);
+          setTimeout(() => em.remove(), 720);
+        }
+      }, { passive: true });
+      addEventListener("scroll", () => {
+        ring.classList.add("is-scrolling");
+        clearTimeout(scrollTimer);
+        scrollTimer = setTimeout(() => ring.classList.remove("is-scrolling"), 150);
+      }, { passive: true });
+      document.addEventListener("dblclick", (e) => {
+        if (!ultra) return;
+        for (let i = 0; i < 2; i++) {
+          const pulse = document.createElement("span");
+          pulse.className = "apex-pulse";
+          pulse.style.left = `${e.clientX}px`; pulse.style.top = `${e.clientY}px`;
+          pulse.style.animationDelay = `${i * 110}ms`;
+          document.body.appendChild(pulse);
+          setTimeout(() => pulse.remove(), 900);
+        }
+      });
+    }
+  } catch { /* waves three, six and fourteen carry the cursor on */ }
+}
+
 /* ------------------- Ultra FX wave seven: dock & depth ------------------- */
 /*
  * The sidebar becomes a macOS-style dock: links swell and lean as

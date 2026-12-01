@@ -49,7 +49,7 @@ test("the post stack is CSS, gated for lite and reduced motion", () => {
 });
 
 test("the service worker ships wave ten to returning readers", () => {
-  assert.match(sw, /arsvibe-v88/, "cached-asset changes must bump the SW version");
+  assert.match(sw, /arsvibe-v89/, "cached-asset changes must bump the SW version");
   assert.match(sw, /"\/assets\/vfx\.js"/, "vfx module must be pre-cached in the shell");
 });
 
