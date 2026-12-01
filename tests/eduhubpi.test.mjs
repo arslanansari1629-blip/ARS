@@ -115,7 +115,7 @@ test("the lecture is named to the resolver, vidcloud play.php style", async () =
   const route = await readFile(new URL("../api/stream.mjs", import.meta.url), "utf8");
   const lecture = await readFile(new URL("../public/assets/lecture.js", import.meta.url), "utf8");
   const chapter = await readFile(new URL("../public/assets/chapter.js", import.meta.url), "utf8");
-  assert.match(route, /title, poster \} = query\(req\)/, "the route must accept the lecture's name and poster");
+  assert.match(route, /title, poster, subjectId, topicId \} = query\(req\)/, "the route must accept the lecture's name and poster");
   assert.match(route, /thumbnail: poster \|\| ""/, "the poster must reach the lane on the first parallel call");
   assert.match(lecture, /&title=\$\{encodeURIComponent\(titleParam\)\}/, "the player must name the lecture");
   assert.match(chapter, /&poster=\$\{encodeURIComponent\(item\.thumbnail\)\}/, "the chapter link must carry the poster");
@@ -213,4 +213,16 @@ test("a capped ask leaves a background long resolve holding the line", async () 
   assert.equal(got.processing, true);
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(calls.length, 2, "exactly one background ask, and it must not loop");
+});
+
+test("subject/topic hints travel chapter -> watch -> stream -> lane", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const route = await readFile(new URL("../api/stream.mjs", import.meta.url), "utf8");
+  const lecture = await readFile(new URL("../public/assets/lecture.js", import.meta.url), "utf8");
+  const chapter = await readFile(new URL("../public/assets/chapter.js", import.meta.url), "utf8");
+  assert.match(route, /subjectId, topicId \} = query\(req\)/, "the route must accept the resolver hints");
+  assert.match(route, /topicId: .{2}\[0-9a-f\]\{24\}/, "only real 24-hex topic ids reach the lane");
+  assert.match(lecture, /&subjectId=\$\{encodeURIComponent\(subjectIdParam\)\}/, "the watch page must forward a subject id it was given");
+  assert.match(lecture, /&topicId=\$\{encodeURIComponent\(topicIdParam\)\}/, "the watch page must forward a topic id it was given");
+  assert.match(chapter, /&topicId=\$\{encodeURIComponent\(chapterId\)\}/, "the chapter page must hand its topic id to the watch page");
 });

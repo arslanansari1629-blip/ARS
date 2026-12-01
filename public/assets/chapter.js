@@ -214,7 +214,12 @@ function watchUrl(item) {
     // The poster rides along (vidcloud's play.php shape): the watch
     // page names it to the resolver, which resolves named lectures
     // more reliably, and paints it while the stream prepares.
-    `${item.thumbnail ? `&poster=${encodeURIComponent(item.thumbnail)}` : ""}`;
+    `${item.thumbnail ? `&poster=${encodeURIComponent(item.thumbnail)}` : ""}` +
+    // Resolver hints: the chapter id addresses the topic in the
+    // contents model, and a first-party play page carries exactly
+    // these ids to its resolver. Forward them when they are real ids.
+    `${/^[0-9a-f]{24}$/i.test(chapterId || "") ? `&topicId=${encodeURIComponent(chapterId)}` : ""}` +
+    `${/^[0-9a-f]{24}$/i.test(qs("subjectId") || "") ? `&subjectId=${encodeURIComponent(qs("subjectId"))}` : ""}`;
   // An archive lecture has no schedule entry, so the player needs to know which
   // topic to read it out of: the contents call is addressed by program + subject
   // slug + chapter slug + topic slug, and all four travel here.

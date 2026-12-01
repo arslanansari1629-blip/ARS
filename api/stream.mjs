@@ -15,11 +15,12 @@ import { tokenState } from "../lib/pw-auth.mjs";
  * lectures on its own infrastructure and serves a CORS-open stream.
  * Returns a plan-shaped object, or null when the lane has nothing.
  */
-async function eduhubpiPlan(batch, id, detail, subject) {
+async function eduhubpiPlan(batch, id, detail, subject, topicId = "") {
   const got = await resolveViaEduHubPi(id, batch, {
     title: (detail && detail.title) || "",
     poster: (detail && detail.thumbnail) || "",
     subjectId: /^[0-9a-f]{24}$/i.test(String(subject || "")) ? String(subject) : "",
+    topicId: /^[0-9a-f]{24}$/i.test(String(topicId || "")) ? String(topicId) : "",
     // One request never waits on the lane longer than this. A cold
     // resolve there takes 15-55 s (sleeping free-tier host), and a
     // timeout is reported as "processing" — the player polls every
@@ -173,7 +174,7 @@ export default async function handler(req, res) {
   if (req.method === "OPTIONS") return res.end();
   if (req.method !== "GET") return methodNotAllowed(res);
 
-  const { url, folder, id, batch, subject, attempt, level, title, poster } = query(req);
+  const { url, folder, id, batch, subject, attempt, level, title, poster, subjectId, topicId } = query(req);
   const mode = modeOf(req);
 
   try {
@@ -235,7 +236,7 @@ export default async function handler(req, res) {
       // whichever of the two answers lands first. The promise is
       // awaited only at the points that already asked the lane.
       lanePromise = batch && id
-        ? eduhubpiPlan(batch, id, title || poster ? { title: title || "", thumbnail: poster || "" } : null, subject)
+        ? eduhubpiPlan(batch, id, title || poster ? { title: title || "", thumbnail: poster || "" } : null, subjectId || subject, topicId)
         : null;
       // Batch warm kick: their index pass pre-resolves the whole batch
       // into their cache, so the *next* lecture in this batch opens
@@ -298,7 +299,7 @@ export default async function handler(req, res) {
       }
 
       if (!rawUrl) {
-        const lane = await (lanePromise || eduhubpiPlan(batch, id, detail, subject));
+        const lane = await (lanePromise || eduhubpiPlan(batch, id, detail, subjectId || subject, topicId));
         if (lane) {
           return json(res, 200, { success: true, ...lane, resolvedFrom: "" }, lane.playable ? 60 : 0);
         }
@@ -381,7 +382,7 @@ export default async function handler(req, res) {
     // lane before answering. A "processing" answer does not replace
     // the plan — it only stretches the retry the player already makes.
     if (!plan.playable && batch && id && !plan.drm && plan.kind !== "drm") {
-      const lane = await (lanePromise || eduhubpiPlan(batch, id, detail, subject));
+      const lane = await (lanePromise || eduhubpiPlan(batch, id, detail, subjectId || subject, topicId));
       if (lane && lane.playable) {
         return json(res, 200, { success: true, ...lane, resolvedFrom: rawUrl }, 60);
       }

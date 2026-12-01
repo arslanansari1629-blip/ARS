@@ -35,6 +35,8 @@ const subjectSlug = qs("subject");
 const lectureId = qs("id");
 const titleParam = qs("title");
 const posterParam = qs("poster");
+const subjectIdParam = qs("subjectId");
+const topicIdParam = qs("topicId");
 
 /**
  * Khazana lectures arrive by a different road.
@@ -532,10 +534,15 @@ async function resolvePlan(n, level) {
   // measurably more reliably than bare ids, and the page already
   // knows both from its own query.
   const named = `${titleParam ? `&title=${encodeURIComponent(titleParam)}` : ""}${posterParam ? `&poster=${encodeURIComponent(posterParam)}` : ""}`;
+  // The resolver's full protocol also wants the lecture's subject/topic
+  // ids (the hidden-field hints a first-party play page carries). The
+  // watch URL only has them when the linking page knew them — forward
+  // whatever arrived instead of guessing from the slug.
+  const hinted = `${subjectIdParam ? `&subjectId=${encodeURIComponent(subjectIdParam)}` : ""}${topicIdParam ? `&topicId=${encodeURIComponent(topicIdParam)}` : ""}`;
   let plan = await streamApi(
     `/api/stream?batch=${encodeURIComponent(batchId)}&subject=${encodeURIComponent(
       subjectSlug
-    )}&id=${encodeURIComponent(lectureId)}${named}${fast}${wantLevel}${
+    )}&id=${encodeURIComponent(lectureId)}${named}${hinted}${fast}${wantLevel}${
       n ? `&attempt=${n}` : ""
     }${n ? `&cb=${Date.now().toString(36)}` : ""}`
   );
