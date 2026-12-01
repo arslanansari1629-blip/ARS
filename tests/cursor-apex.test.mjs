@@ -45,7 +45,7 @@ test("the apex layer can always stand down", () => {
 });
 
 test("the service worker ships wave fourteen to returning readers", () => {
-  assert.match(sw, /arsvibe-v92/, "cached-asset changes must bump the SW version");
+  assert.match(sw, /arsvibe-v93/, "cached-asset changes must bump the SW version");
 });
 
 test("wave fifteen: text beam, charge-on-hold, embers, scroll cinch", () => {

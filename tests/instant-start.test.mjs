@@ -37,5 +37,14 @@ test("the watch page preloads the player module", () => {
 });
 
 test("the service worker ships wave sixteen to returning readers", () => {
-  assert.match(sw, /arsvibe-v92/, "cached-asset changes must bump the SW version");
+  assert.match(sw, /arsvibe-v93/, "cached-asset changes must bump the SW version");
+});
+
+test("chapter warm-up hands the finished plan to the watch page", async () => {
+  const chapter = await readFile(new URL("../public/assets/chapter.js", import.meta.url), "utf8");
+  assert.match(chapter, /document\.addEventListener\("pointerdown", warmFromAnchor/, "touch presses must start the resolver before navigation");
+  assert.match(chapter, /sessionStorage\.setItem\(`ars-plan:\$\{id\}`/, "a warmed playable plan must be cached for the watch page");
+  assert.match(chapter, /if \(url\.startsWith\("\/api\/sign\?"\)\) fetch\(url/, "our relay's first playlist must be warmed after a playable plan");
+  assert.match(chapter, /plan\.via !== "eduhubpi"/, "only non-rotting plan addresses may enter the instant cache");
+  assert.match(chapter, /&title=\$\{encodeURIComponent\(title\)\}/, "the warm-up must name the lecture to the resolver");
 });

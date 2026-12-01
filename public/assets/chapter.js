@@ -51,34 +51,60 @@ const batchId = qs("batch");
  * page; archive rows carry their own URL and are skipped.
  */
 const prefetched = new Set();
-function prefetchStream(id) {
+function prefetchStream(id, href = "") {
   if (!id || archiveMode || prefetched.has(id)) return;
   prefetched.add(id);
+  let named = "";
+  try {
+    const u = new URL(href || "", window.location.href);
+    const title = u.searchParams.get("title") || "";
+    const poster = u.searchParams.get("poster") || "";
+    named = `${title ? `&title=${encodeURIComponent(title)}` : ""}${poster ? `&poster=${encodeURIComponent(poster)}` : ""}`;
+  } catch { /* a malformed href has nothing extra to name */ }
   fetch(
-    `/api/stream?batch=${encodeURIComponent(batchId)}&subject=${encodeURIComponent(subjectSlug)}&id=${encodeURIComponent(id)}`,
+    `/api/stream?batch=${encodeURIComponent(batchId)}&subject=${encodeURIComponent(subjectSlug)}&id=${encodeURIComponent(id)}${named}`,
     { headers: { Accept: "application/json" }, keepalive: true }
-  ).catch(() => {});
+  )
+    .then((r) => r.json())
+    .then((plan) => {
+      // Do not throw the answer away: if it is already playable and
+      // its address cannot rot, hand it straight to the watch page
+      // through the same ten-minute session cache it trusts. This
+      // is the difference between "server warmed" and truly instant.
+      if (!plan || !plan.playable) return;
+      const url = String(plan.url || "");
+      if (!url.startsWith("/api/sign?") && plan.via !== "eduhubpi") return;
+      try {
+        sessionStorage.setItem(`ars-plan:${id}`, JSON.stringify({ t: Date.now(), plan }));
+      } catch { /* storage unavailable: the server caches still help */ }
+      // Warm our own relay's first playlist too. The signed lane is
+      // deliberately left alone; only a same-origin relay URL gets
+      // this extra request.
+      if (url.startsWith("/api/sign?")) fetch(url, { keepalive: true }).catch(() => {});
+    })
+    .catch(() => {});
 }
-document.addEventListener(
-  "pointerover",
-  (e) => {
-    const a = e.target && e.target.closest ? e.target.closest('a[href*="/watch.html"]') : null;
-    if (!a) return;
-    try {
-      prefetchStream(new URL(a.href).searchParams.get("id"));
-    } catch {
-      /* a malformed href has nothing to warm */
-    }
-  },
-  { passive: true }
-);
+function warmFromAnchor(e) {
+  const a = e.target && e.target.closest ? e.target.closest('a[href*="/watch.html"]') : null;
+  if (!a) return;
+  try {
+    prefetchStream(new URL(a.href).searchParams.get("id"), a.href);
+  } catch {
+    /* a malformed href has nothing to warm */
+  }
+}
+document.addEventListener("pointerover", warmFromAnchor, { passive: true });
+// Touch has no useful hover lead time: the press itself is the
+// earliest honest signal, and keepalive lets the warm-up survive
+// the navigation it is trying to accelerate.
+document.addEventListener("pointerdown", warmFromAnchor, { passive: true });
 document.addEventListener(
   "focusin",
   (e) => {
     const a = e.target && e.target.closest ? e.target.closest('a[href*="/watch.html"]') : null;
     if (!a) return;
     try {
-      prefetchStream(new URL(a.href).searchParams.get("id"));
+      prefetchStream(new URL(a.href).searchParams.get("id"), a.href);
     } catch {
       /* as above */
     }
