@@ -11233,20 +11233,22 @@ body.side-rail .side-link:focus-visible::after {
    ========================================================================== */
 
 html[data-theme="dark"] {
-  --paper: #171310;
-  --paper-2: #1f1a15;
-  --card: #221d17;
-  --card-2: #2a231b;
+  /* Apple Premium Black: true black stage, frosted elevated surfaces,
+     #f5f5f7 ink and hairline white rules — the Cupertino palette. */
+  --paper: #000000;
+  --paper-2: #0a0a0c;
+  --card: #131316;
+  --card-2: #1c1c1f;
 
-  --ink: #f3ecdf;
-  --ink-2: #d8cfbe;
-  --ink-3: #a89a83;
-  --ink-4: #77694f;
+  --ink: #f5f5f7;
+  --ink-2: #d6d6da;
+  --ink-3: #a1a1a6;
+  --ink-4: #6e6e73;
 
-  --rule: rgba(243, 236, 223, 0.16);
-  --rule-2: rgba(243, 236, 223, 0.3);
-  --hair: rgba(243, 236, 223, 0.09);
-  --hair-2: rgba(243, 236, 223, 0.18);
+  --rule: rgba(255, 255, 255, 0.14);
+  --rule-2: rgba(255, 255, 255, 0.28);
+  --hair: rgba(255, 255, 255, 0.08);
+  --hair-2: rgba(255, 255, 255, 0.16);
 
   --blue: #f0763a;
   --blue-2: #ff8a4d;
@@ -11259,10 +11261,10 @@ html[data-theme="dark"] {
   --amber: #fbbf24;
   --danger: #fb7185;
 
-  --grid-minor: rgba(243, 236, 223, 0.04);
-  --grid-major: rgba(243, 236, 223, 0.06);
+  --grid-minor: rgba(255, 255, 255, 0.035);
+  --grid-major: rgba(255, 255, 255, 0.055);
 
-  --edge: 0 0 0 1px rgba(0, 0, 0, 0.4);
+  --edge: 0 0 0 1px rgba(255, 255, 255, 0.05);
   --lift-1: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 14px -6px rgba(0, 0, 0, 0.4);
   --lift-2: 0 2px 6px rgba(0, 0, 0, 0.35), 0 18px 40px -18px rgba(0, 0, 0, 0.55);
   --lift-3: 0 4px 10px rgba(0, 0, 0, 0.4), 0 34px 70px -28px rgba(0, 0, 0, 0.65);
@@ -11271,9 +11273,9 @@ html[data-theme="dark"] {
 
 html[data-theme="dark"] body::before {
   background-image:
-    radial-gradient(56rem 34rem at 12% -8%, rgba(228, 87, 46, 0.13), transparent 62%),
-    radial-gradient(48rem 30rem at 88% -12%, rgba(14, 124, 134, 0.12), transparent 60%),
-    radial-gradient(60rem 40rem at 55% 116%, rgba(217, 38, 50, 0.08), transparent 62%);
+    radial-gradient(56rem 34rem at 12% -8%, rgba(255, 145, 60, 0.1), transparent 62%),
+    radial-gradient(48rem 30rem at 88% -12%, rgba(90, 160, 255, 0.09), transparent 60%),
+    radial-gradient(60rem 40rem at 55% 116%, rgba(180, 120, 255, 0.06), transparent 62%);
 }
 
 html[data-theme="dark"] img.brand-img,
@@ -12173,9 +12175,9 @@ html[data-perf="lite"] .btn:hover, html[data-perf="lite"] .batch-card:hover, htm
   --ring-grad: linear-gradient(135deg, rgba(124, 58, 237, 0.55), rgba(228, 87, 46, 0.5), rgba(245, 158, 11, 0.45));
 }
 html[data-theme="dark"] {
-  --glass: rgba(34, 29, 23, 0.66);
-  --glass-2: rgba(34, 29, 23, 0.5);
-  --glow: 0 10px 34px -10px rgba(240, 118, 58, 0.4), 0 4px 14px -6px rgba(124, 58, 237, 0.45);
+  --glass: rgba(18, 18, 20, 0.68);
+  --glass-2: rgba(18, 18, 20, 0.52);
+  --glow: 0 10px 34px -10px rgba(255, 150, 70, 0.38), 0 4px 16px -6px rgba(120, 170, 255, 0.35);
 }
 
 /* ---------- ambient aurora stage ---------- */
@@ -13020,3 +13022,112 @@ html.page-hidden body::after, html.page-hidden .ultra-cursor-ring::before { anim
 @media (prefers-reduced-motion: reduce) {
   .scrubber-track { transition: none; }
 }
+
+/* ==========================================================================
+   WAVE THIRTEEN — APPLE PREMIUM BLACK (dark theme, site-wide)
+   --------------------------------------------------------------------------
+   The dark theme becomes the house look: a true-black stage, frosted
+   glass chrome, hairline white rules and soft product glows — the
+   premium-black product-page treatment. Everything here is scoped to
+   html[data-theme="dark"], restyles through the existing tokens and
+   shadows only (no pseudo-element moves: the pinned platform brand
+   strips keep their paint), and the light theme is untouched for
+   readers who toggle back. Lite/reduced-motion lose nothing — this
+   layer has no motion of its own except transitions already global.
+   ========================================================================== */
+
+html[data-theme="dark"] body {
+  background: #000;
+  letter-spacing: -0.011em;
+}
+html[data-theme="dark"] h1, html[data-theme="dark"] h2, html[data-theme="dark"] h3 {
+  letter-spacing: -0.022em;
+}
+
+/* Frosted black chrome: nav bars float like glass over the stage. */
+html[data-theme="dark"] .nav, html[data-theme="dark"] .topbar {
+  background: rgba(10, 10, 12, 0.72);
+  -webkit-backdrop-filter: blur(22px) saturate(1.6);
+  backdrop-filter: blur(22px) saturate(1.6);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 12px 34px -18px rgba(0, 0, 0, 0.9);
+}
+html[data-theme="dark"] .side {
+  background: rgba(12, 12, 14, 0.78);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5);
+  backdrop-filter: blur(22px) saturate(1.5);
+  border-right: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+/* Surfaces: elevated black with a lit top edge and a deep floor. */
+html[data-theme="dark"] .card, html[data-theme="dark"] .batch-card,
+html[data-theme="dark"] .list-row, html[data-theme="dark"] .doc-row,
+html[data-theme="dark"] .platform-card, html[data-theme="dark"] .nh-batch,
+html[data-theme="dark"] .nh-sys, html[data-theme="dark"] .nh-notice-card {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 20px 44px -22px rgba(0, 0, 0, 0.95);
+}
+html[data-theme="dark"] .card:hover, html[data-theme="dark"] .batch-card:hover,
+html[data-theme="dark"] .platform-card:hover, html[data-theme="dark"] .nh-batch:hover {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 26px 54px -22px rgba(0, 0, 0, 1), 0 0 34px -8px rgba(255, 160, 80, 0.35);
+}
+
+/* Buttons: product glow — light pooled under the primary action. */
+html[data-theme="dark"] .btn-primary {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 12px 32px -10px rgba(255, 130, 50, 0.55), 0 0 22px -6px rgba(255, 150, 70, 0.5);
+}
+html[data-theme="dark"] .btn-primary:hover {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 16px 38px -10px rgba(255, 130, 50, 0.65), 0 0 30px -4px rgba(255, 150, 70, 0.6);
+}
+html[data-theme="dark"] .btn-ghost {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+html[data-theme="dark"] .btn-ghost:hover {
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 0 20px -6px rgba(255, 170, 90, 0.45);
+}
+
+/* Forms: dark glass wells with a white-hot focus halo. */
+html[data-theme="dark"] input, html[data-theme="dark"] select, html[data-theme="dark"] textarea {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+html[data-theme="dark"] input:focus-visible, html[data-theme="dark"] select:focus-visible,
+html[data-theme="dark"] textarea:focus-visible {
+  border-color: rgba(255, 190, 120, 0.55);
+  box-shadow: 0 0 0 3px rgba(255, 160, 80, 0.25), 0 0 18px -2px rgba(255, 160, 80, 0.45);
+}
+
+/* Chips, tabs, toggles: lit glass pills on the black stage. */
+html[data-theme="dark"] .platform-chip, html[data-theme="dark"] .tab,
+html[data-theme="dark"] .pill, html[data-theme="dark"] .count-chip {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+html[data-theme="dark"] .platform-chip.on, html[data-theme="dark"] .tab.active {
+  background: rgba(255, 255, 255, 0.13);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 0 18px -4px rgba(255, 170, 90, 0.55);
+}
+
+/* Type & media: whites stay #f5f5f7-crisp; imagery gets a faint halo
+   so thumbnails sit in the black like product shots. */
+html[data-theme="dark"] ::selection { background: rgba(255, 160, 80, 0.4); color: #fff; }
+html[data-theme="dark"] .platform-logo img, html[data-theme="dark"] .thumb img,
+html[data-theme="dark"] .batch-thumb img {
+  filter: drop-shadow(0 8px 22px rgba(0, 0, 0, 0.7));
+}
+html[data-theme="dark"] .eyebrow { color: #ffb37e; text-shadow: 0 0 16px rgba(255, 150, 70, 0.45); }
+html[data-theme="dark"] .gradient-text { filter: drop-shadow(0 0 18px rgba(255, 140, 60, 0.35)); }
+
+/* Scrollbars: slim, black, barely-there — as the platform intends. */
+html[data-theme="dark"] * { scrollbar-color: rgba(255, 255, 255, 0.22) transparent; }
+html[data-theme="dark"] ::-webkit-scrollbar { width: 9px; height: 9px; }
+html[data-theme="dark"] ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.2); border-radius: 99px; border: 2px solid #000; }
+html[data-theme="dark"] ::-webkit-scrollbar-track { background: transparent; }
+
+/* The footer sinks into the stage; hairlines carry the structure. */
+html[data-theme="dark"] .footer { background: #000; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+html[data-theme="dark"] .nh-ticker { background: rgba(255, 255, 255, 0.04); border-color: rgba(255, 255, 255, 0.07); }

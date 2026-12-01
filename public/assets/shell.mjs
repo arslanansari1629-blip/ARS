@@ -417,7 +417,9 @@ function playSplash() {
 /** Apply the saved theme (or the OS one) before anything paints. */
 function applyTheme() {
   const saved = getPrefs().theme;
-  const dark = saved ? saved === "dark" : window.matchMedia?.("(prefers-color-scheme: dark)").matches;
+  // Apple Premium Black is the house look now: with no saved choice
+  // the site opens in black; a reader's own toggle always wins.
+  const dark = saved ? saved === "dark" : true;
   document.documentElement.dataset.theme = dark ? "dark" : "light";
   return dark;
 }
