@@ -516,7 +516,6 @@ function buildExperience() {
         <span><kbd>g</kbd> then <kbd>l</kbd> Live classes</span>
         <span><kbd>g</kbd> then <kbd>d</kbd> DPP tests</span>
         <span><kbd>g</kbd> then <kbd>p</kbd> Dashboard</span>
-        <span><kbd>t</kbd> Dark / light theme</span>
         <span><kbd>Space</kbd>/<kbd>k</kbd> Play · pause (player)</span>
         <span><kbd>←</kbd><kbd>→</kbd> Seek 10s (player)</span>
         <span><kbd>,</kbd> <kbd>.</kbd> Frame step (player, paused)</span>
@@ -535,10 +534,7 @@ function buildExperience() {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === "?") { sheet.hidden = !sheet.hidden; return; }
     if (e.key === "Escape") { sheet.hidden = true; return; }
-    if (e.key.toLowerCase() === "t" && !document.getElementById("video")) {
-      document.getElementById("themeBtn")?.click();
-      return;
-    }
+    // (The old "t" theme-flip retired with the light UI: black is the UI.)
     if (e.key.toLowerCase() === "g") { gAt = Date.now(); return; }
     if (gAt && Date.now() - gAt < 900 && GO[e.key.toLowerCase()]) {
       gAt = 0;

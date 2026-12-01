@@ -29,6 +29,7 @@ test("black is the only UI: stamped in HTML, migrated in the shell", () => {
   assert.match(home, /<html lang="en" data-theme="dark">/, "the page itself must stamp the black theme before paint");
   assert.match(watch, /<html lang="en" data-theme="dark">/, "every page stamps the black theme");
   assert.match(shell, /The old light UI is retired/, "no theme toggle may resurrect the old look");
+  assert.doesNotMatch(shell, /Dark \/ light theme/, "the shortcut sheet must not promise the retired light UI");
 });
 
 test("the glowing premium layer is dark-scoped and shadow-only", () => {
@@ -46,5 +47,5 @@ test("browser chrome is painted black on every page", () => {
 });
 
 test("the service worker ships wave thirteen to returning readers", () => {
-  assert.match(sw, /arsvibe-v86/, "cached-asset changes must bump the SW version");
+  assert.match(sw, /arsvibe-v87/, "cached-asset changes must bump the SW version");
 });
