@@ -96,7 +96,7 @@ test("the stream route races the lane instead of queueing behind it", async () =
   const { readFile } = await import("node:fs/promises");
   const route = await readFile(new URL("../api/stream.mjs", import.meta.url), "utf8");
   assert.match(route, /lanePromise = batch && id\s*\? eduhubpiPlan\(batch, id, title \|\| poster/, "the lane must start the moment batch+id are known, carrying any names the page sent");
-  assert.match(route, /timeoutMs: 12000/, "one request must never wait on the sleeping lane beyond the cap");
+  assert.match(route, /timeoutMs: 25000/, "one request must never wait on the sleeping lane beyond the cap");
   assert.match(route, /retryAfter: got\.pollMs/, "preparing answers must poll at the service cadence (seconds, not 20)");
 });
 
@@ -203,4 +203,14 @@ test("the stream route mounts the advance proxy and names its plans", async () =
   assert.match(route, /proxy: "ars-eduhub"/, "lane plans must name the advance proxy");
   assert.match(route, /warmEduHubPiIndex\(batch\)/, "a resolve must kick the batch warm pass");
   assert.match(route, /got\.pollMs/, "preparing plans must poll at the service cadence");
+});
+
+test("a capped ask leaves a background long resolve holding the line", async () => {
+  const calls = stubFetch(async () => {
+    throw new Error("The operation timed out");
+  });
+  const got = await resolveViaEduHubPi("69dce295b4ecb06768828346", BID, { force: true });
+  assert.equal(got.processing, true);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(calls.length, 2, "exactly one background ask, and it must not loop");
 });
