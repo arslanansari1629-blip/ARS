@@ -97,5 +97,5 @@ test("the stream route races the lane instead of queueing behind it", async () =
   const route = await readFile(new URL("../api/stream.mjs", import.meta.url), "utf8");
   assert.match(route, /lanePromise = batch && id \? eduhubpiPlan\(batch, id, null\) : null;/, "the lane must start the moment batch+id are known");
   assert.match(route, /timeoutMs: 20000/, "one request must never wait on the sleeping lane beyond the cap");
-  assert.ok((route.match(/retryAfter[:=] 8/g) || []).length >= 2, "both preparing answers must poll back in seconds, not 20");
+  assert.ok((route.match(/retryAfter\s*[:=]\s*8/g) || []).length >= 2, "both preparing answers must poll back in seconds, not 20");
 });
