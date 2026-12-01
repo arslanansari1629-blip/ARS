@@ -97,7 +97,7 @@ test("the stream route races the lane instead of queueing behind it", async () =
   const route = await readFile(new URL("../api/stream.mjs", import.meta.url), "utf8");
   assert.match(route, /lanePromise = batch && id\s*\? eduhubpiPlan\(batch, id, title \|\| poster/, "the lane must start the moment batch+id are known, carrying any names the page sent");
   assert.match(route, /timeoutMs: 12000/, "one request must never wait on the sleeping lane beyond the cap");
-  assert.ok((route.match(/retryAfter\s*[:=]\s*8/g) || []).length >= 2, "both preparing answers must poll back in seconds, not 20");
+  assert.match(route, /retryAfter: got\.pollMs/, "preparing answers must poll at the service cadence (seconds, not 20)");
 });
 
 test("the ultra proxy races the ladder against the lane, first playable wins", async () => {
@@ -119,4 +119,88 @@ test("the lecture is named to the resolver, vidcloud play.php style", async () =
   assert.match(route, /thumbnail: poster \|\| ""/, "the poster must reach the lane on the first parallel call");
   assert.match(lecture, /&title=\$\{encodeURIComponent\(titleParam\)\}/, "the player must name the lecture");
   assert.match(chapter, /&poster=\$\{encodeURIComponent\(item\.thumbnail\)\}/, "the chapter link must carry the poster");
+});
+
+test("a processing job surfaces the service's own poll cadence and progress", async () => {
+  stubFetch(async () =>
+    new Response(JSON.stringify({ status: "processing", progress: 55, poll_ms: 2000 }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    })
+  );
+  const got = await resolveViaEduHubPi("69dce295b4ecb06768828343", BID, { force: true });
+  assert.equal(got.processing, true);
+  assert.equal(got.progress, 55);
+  assert.equal(got.pollMs, 2000);
+});
+
+test("subject and topic ids ride along on the resolve ask", async () => {
+  const calls = stubFetch(async () =>
+    new Response(
+      JSON.stringify({ ok: true, playback_url: "https://x/stream?u=a", expires_at: 1796052802 }),
+      { status: 200, headers: { "content-type": "application/json" } }
+    )
+  );
+  await resolveViaEduHubPi("69dce295b4ecb06768828344", BID, {
+    force: true,
+    subjectId: "6ad3156b1625df7cd2d40854",
+    topicId: "6ae7edeccf50de78433520fd",
+  });
+  assert.match(calls[0], /subject_id=6ad3156b1625df7cd2d40854/);
+  assert.match(calls[0], /topic_id=6ae7edeccf50de78433520fd/);
+});
+
+test("deterministic upstream breakage is reported as broken, not a refusal", async () => {
+  stubFetch(async () =>
+    new Response(JSON.stringify({ ok: false, upstream_broken: true, retryable: true, recheck_in: 1200 }), {
+      status: 502,
+      headers: { "content-type": "application/json" },
+    })
+  );
+  const got = await resolveViaEduHubPi("69dce295b4ecb06768828345", BID, { force: true });
+  assert.equal(got.broken, true);
+  assert.equal(got.recheckIn, 1200);
+});
+
+test("the plan URL rides our own advance proxy, not their free-tier host", async () => {
+  const { eduhubPlanUrl } = await import("../lib/eduhubpi.mjs");
+  const url = eduhubPlanUrl({
+    url: "https://eduhubpi-video-api.onrender.com/api/videos/stream?u=abc",
+    streamUrl: "https://qbg.b-s1-qbg.de5.net/x.docx?Policy=p",
+  });
+  assert.match(url, /^\/api\/stream\?action=eduhub-media&u=/);
+  assert.match(url, /de5\.net/);
+  assert.equal(eduhubPlanUrl({ url: "https://their/stream", streamUrl: "" }), "https://their/stream");
+});
+
+test("the batch index warm kick fires once per batch per window", async () => {
+  const { warmEduHubPiIndex } = await import("../lib/eduhubpi.mjs");
+  const calls = stubFetch(async () => new Response("{}", { status: 202 }));
+  assert.equal(await warmEduHubPiIndex(BID), true);
+  assert.equal(await warmEduHubPiIndex(BID), false, "second kick inside the window must not fetch");
+  assert.equal(calls.length, 1);
+  assert.match(calls[0], /\/api\/index\?batch_id=/);
+  assert.equal(await warmEduHubPiIndex("not-a-batch"), false);
+});
+
+test("the advance proxy rewrites playlists through itself and allowlists hosts", async () => {
+  const { rewriteEduHubPlaylist, isAllowedEduHubMediaUrl } = await import("../lib/eduhub-media.mjs");
+  const out = rewriteEduHubPlaylist(
+    '#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI="key.key"\nseg1.ts\nhttps://cdn.testwave.cc/a/seg2.ts',
+    "https://qbg.b-s1-qbg.de5.net/x/master.m3u8?Policy=p"
+  );
+  assert.match(out, /URI="\/api\/stream\?action=eduhub-media&u=[^"]*key\.key/);
+  assert.match(out, /\n\/api\/stream\?action=eduhub-media&u=/);
+  assert.equal(isAllowedEduHubMediaUrl("https://qbg.b-s1-qbg.de5.net/x.docx"), true);
+  assert.equal(isAllowedEduHubMediaUrl("https://evil.example.com/x"), false);
+  assert.equal(isAllowedEduHubMediaUrl("https://pw.live.evil.com/x"), false);
+});
+
+test("the stream route mounts the advance proxy and names its plans", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const route = await readFile(new URL("../api/stream.mjs", import.meta.url), "utf8");
+  assert.match(route, /action === "eduhub-media"/, "the media proxy must be mounted on the stream function");
+  assert.match(route, /proxy: "ars-eduhub"/, "lane plans must name the advance proxy");
+  assert.match(route, /warmEduHubPiIndex\(batch\)/, "a resolve must kick the batch warm pass");
+  assert.match(route, /got\.pollMs/, "preparing plans must poll at the service cadence");
 });

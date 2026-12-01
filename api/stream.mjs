@@ -4,7 +4,8 @@ import hlsHandler from "../lib/hls.mjs";
 import downloadHandler from "../lib/download-route.mjs";
 import { resolveStream, parseFolder, fetchSchedule } from "../lib/api-data.mjs";
 import { explainNoVideo } from "../lib/playback.mjs";
-import { resolveViaEduHubPi } from "../lib/eduhubpi.mjs";
+import { resolveViaEduHubPi, warmEduHubPiIndex, eduhubPlanUrl } from "../lib/eduhubpi.mjs";
+import eduhubMediaHandler from "../lib/eduhub-media.mjs";
 import { tokenState } from "../lib/pw-auth.mjs";
 
 /**
@@ -14,10 +15,11 @@ import { tokenState } from "../lib/pw-auth.mjs";
  * lectures on its own infrastructure and serves a CORS-open stream.
  * Returns a plan-shaped object, or null when the lane has nothing.
  */
-async function eduhubpiPlan(batch, id, detail) {
+async function eduhubpiPlan(batch, id, detail, subject) {
   const got = await resolveViaEduHubPi(id, batch, {
     title: (detail && detail.title) || "",
     poster: (detail && detail.thumbnail) || "",
+    subjectId: /^[0-9a-f]{24}$/i.test(String(subject || "")) ? String(subject) : "",
     // One request never waits on the lane longer than this. A cold
     // resolve there takes 15-55 s (sleeping free-tier host), and a
     // timeout is reported as "processing" — the player polls every
@@ -26,13 +28,29 @@ async function eduhubpiPlan(batch, id, detail) {
     timeoutMs: 12000,
   }).catch(() => null);
   if (!got || got.drm) return null;
+  if (got.broken) {
+    return {
+      playable: false,
+      kind: "hls",
+      url: "",
+      upstreamBroken: true,
+      retryAfter: 60,
+      reason:
+        "This lecture's video is unavailable on the upstream service right now (their own player gets the same answer). It is queued for an automatic recheck — try again in a little while; your notes and DPPs below still work.",
+      ...(detail ? { lecture: detail } : {}),
+    };
+  }
   if (got.processing) {
     return {
       playable: false,
       kind: "hls",
       url: "",
-      retryAfter: 8,
+      // Poll at the service's own cadence (`poll_ms`, 2 s) instead of a
+      // flat 8 s: a job that lands at second 3 now starts at second 4.
+      // Clamped so a stray tiny value cannot spin the player.
+      retryAfter: got.pollMs ? Math.min(8, Math.max(2, Math.round(got.pollMs / 1000))) : 8,
       preparing: true,
+      ...(Number.isFinite(got.progress) ? { progress: got.progress } : {}),
       reason:
         "This lecture's stream is being prepared on the backup signing service. This page keeps retrying on its own — playback starts automatically when it is ready.",
       ...(detail ? { lecture: detail } : {}),
@@ -42,10 +60,14 @@ async function eduhubpiPlan(batch, id, detail) {
     playable: true,
     kind: "hls",
     engine: "hls",
-    url: got.url,
+    // Advance proxy: media rides our own edge proxy carrying their raw
+    // signed stream URL — not their free-tier proxy host, which sleeps
+    // when idle and would carry every segment of the lecture.
+    url: eduhubPlanUrl(got),
     renditions: [],
     reason: "",
     via: "eduhubpi",
+    proxy: "ars-eduhub",
     ...(detail ? { lecture: detail } : {}),
   };
 }
@@ -137,6 +159,10 @@ export default async function handler(req, res) {
   const action = query(req).action;
   if (await maintenanceGate(req, res)) return;
   if (action === "hls") return hlsHandler(req, res);
+  // The EduHubPi advance proxy rides this function for the same reason:
+  // it keeps its own CORS/host rules, so it is dispatched before this
+  // route writes anything.
+  if (action === "eduhub-media") return eduhubMediaHandler(req, res);
   // `/api/download` is rewritten onto this function for the same reason: it is
   // one more route, and the plan allows twelve functions. It keeps its own CORS,
   // its own headers and its own attachment behaviour, so it is dispatched before
@@ -209,8 +235,13 @@ export default async function handler(req, res) {
       // whichever of the two answers lands first. The promise is
       // awaited only at the points that already asked the lane.
       lanePromise = batch && id
-        ? eduhubpiPlan(batch, id, title || poster ? { title: title || "", thumbnail: poster || "" } : null)
+        ? eduhubpiPlan(batch, id, title || poster ? { title: title || "", thumbnail: poster || "" } : null, subject)
         : null;
+      // Batch warm kick: their index pass pre-resolves the whole batch
+      // into their cache, so the *next* lecture in this batch opens
+      // instantly. Fire-and-forget and throttled per batch — it must
+      // never delay this lecture's own resolve.
+      if (batch) warmEduHubPiIndex(batch).catch(() => {});
 
       // Outage fast lane, asked *before* the schedule: the schedule
       // read costs seconds the player does not have, and the lane
@@ -267,7 +298,7 @@ export default async function handler(req, res) {
       }
 
       if (!rawUrl) {
-        const lane = await (lanePromise || eduhubpiPlan(batch, id, detail));
+        const lane = await (lanePromise || eduhubpiPlan(batch, id, detail, subject));
         if (lane) {
           return json(res, 200, { success: true, ...lane, resolvedFrom: "" }, lane.playable ? 60 : 0);
         }
@@ -350,12 +381,16 @@ export default async function handler(req, res) {
     // lane before answering. A "processing" answer does not replace
     // the plan — it only stretches the retry the player already makes.
     if (!plan.playable && batch && id && !plan.drm && plan.kind !== "drm") {
-      const lane = await (lanePromise || eduhubpiPlan(batch, id, detail));
+      const lane = await (lanePromise || eduhubpiPlan(batch, id, detail, subject));
       if (lane && lane.playable) {
         return json(res, 200, { success: true, ...lane, resolvedFrom: rawUrl }, 60);
       }
       if (lane && lane.preparing) {
-        plan.retryAfter = 8;
+        plan.retryAfter = lane.retryAfter || 8;
+        plan.reason = lane.reason;
+      }
+      if (lane && lane.upstreamBroken) {
+        plan.retryAfter = lane.retryAfter || 60;
         plan.reason = lane.reason;
       }
     }

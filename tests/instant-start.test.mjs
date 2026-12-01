@@ -37,7 +37,7 @@ test("the watch page preloads the player module", () => {
 });
 
 test("the service worker ships wave sixteen to returning readers", () => {
-  assert.match(sw, /arsvibe-v94/, "cached-asset changes must bump the SW version");
+  assert.match(sw, /arsvibe-v95/, "cached-asset changes must bump the SW version");
 });
 
 test("chapter warm-up hands the finished plan to the watch page", async () => {

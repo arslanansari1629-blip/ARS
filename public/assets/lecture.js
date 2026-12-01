@@ -633,7 +633,7 @@ async function startStream() {
     plan &&
     !plan.playable &&
     (plan.signerDown || plan.livePending || plan.preparing) &&
-    silent < (plan.preparing ? 15 : 8)
+    silent < (plan.preparing ? 60 : 8)
   ) {
     silent += 1;
     attempt += 1;
@@ -644,7 +644,7 @@ async function startStream() {
         : plan.preparing
           ? "Preparing your lecture…"
           : "Signing service is down",
-      `${plan.reason || "Physics Wallah's signing relays are not answering right now."} Retrying automatically in the background — the lecture starts on its own when it is ready.`,
+      `${plan.reason || "Physics Wallah's signing relays are not answering right now."}${plan.preparing && Number.isFinite(plan.progress) ? ` Preparation is ${Math.round(plan.progress)}% complete.` : ""} Retrying automatically in the background — the lecture starts on its own when it is ready.`,
       false,
       `<a class="btn btn-primary" href="/chapter.html?batch=${encodeURIComponent(
         qs("batch") || ""

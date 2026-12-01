@@ -47,5 +47,5 @@ test("browser chrome is painted black on every page", () => {
 });
 
 test("the service worker ships wave thirteen to returning readers", () => {
-  assert.match(sw, /arsvibe-v94/, "cached-asset changes must bump the SW version");
+  assert.match(sw, /arsvibe-v95/, "cached-asset changes must bump the SW version");
 });
