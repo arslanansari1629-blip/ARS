@@ -288,12 +288,32 @@ export default async function handler(req, res) {
     // `&attempt=N` (the player sends one on every retry) means "do not hand me
     // the plan you cached" — a cached plan points at the signer host that was
     // reachable a few minutes ago, which is exactly the one that just failed.
-    const plan = await resolveStream({
+    //
+    // ULTRA PROXY: our signer ladder and the backup lane now race,
+    // first playable answer wins. The two methods the reference
+    // players use — sign the CloudFront address yourself (vidcloud's
+    // play.php) or ask a resolver that signs on its own side
+    // (aryavidya's lane) — stop being a queue and become a race, so
+    // a sleeping lane can no longer hold a working ladder hostage,
+    // and a refused ladder no longer waits out a cold lane.
+    const ownPromise = resolveStream({
       rawUrl,
       folder: folderHint || parseFolder(rawUrl),
       fresh: Number(attempt || 0) > 0,
       startLevel: level || "",
     });
+    let plan = null;
+    if (lanePromise) {
+      const winner = await Promise.race([
+        ownPromise.then((pl) => (pl && pl.playable ? { src: "own", plan: pl } : null)).catch(() => null),
+        lanePromise.then((ln) => (ln && ln.playable ? { src: "lane", plan: ln } : null)).catch(() => null),
+      ]);
+      if (winner && winner.src === "lane") {
+        return json(res, 200, { success: true, ...winner.plan, resolvedFrom: rawUrl, ultraProxy: "lane" }, 60);
+      }
+      if (winner) plan = winner.plan;
+    }
+    if (!plan) plan = await ownPromise;
 
     // A live plan is only real once the teacher is actually streaming:
     // the address exists in the schedule from the moment the class is

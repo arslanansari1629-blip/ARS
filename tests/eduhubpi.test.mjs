@@ -99,3 +99,13 @@ test("the stream route races the lane instead of queueing behind it", async () =
   assert.match(route, /timeoutMs: 12000/, "one request must never wait on the sleeping lane beyond the cap");
   assert.ok((route.match(/retryAfter\s*[:=]\s*8/g) || []).length >= 2, "both preparing answers must poll back in seconds, not 20");
 });
+
+test("the ultra proxy races the ladder against the lane, first playable wins", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const route = await readFile(new URL("../api/stream.mjs", import.meta.url), "utf8");
+  assert.match(route, /ULTRA PROXY/, "the combined race must be the documented design");
+  assert.match(route, /ownPromise\.then\(\(pl\) => \(pl && pl\.playable/, "our own ladder runs as one racer");
+  assert.match(route, /lanePromise\.then\(\(ln\) => \(ln && ln\.playable/, "the backup lane runs as the other racer");
+  assert.match(route, /ultraProxy: "lane"/, "a lane win must say so in the answer");
+  assert.match(route, /if \(!plan\) plan = await ownPromise;/, "when neither racer is playable, the real ladder verdict still rules (DRM, retry semantics)");
+});
