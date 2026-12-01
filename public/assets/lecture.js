@@ -149,6 +149,23 @@ let pro = null;
 let durations = { elapsed: true };
 let statsVisible = false;
 
+/* --------------------- instant start: warm engine -----------------------
+ * The player used to meet its HLS engine only after the stream
+ * resolved: resolve (seconds) -> download+parse hls.js -> manifest
+ * -> first frame. The engine now warms at page boot, in parallel
+ * with the resolve, so a ready plan meets a ready engine and the
+ * first frame is one manifest away. Same-origin copy only (the
+ * service worker pre-caches it), and purely best-effort. */
+try {
+  if (!window.Hls && !document.querySelector('script[data-engine="hls"]')) {
+    const sc = document.createElement("script");
+    sc.src = "/assets/vendor/hls.min.js";
+    sc.async = true;
+    sc.dataset.engine = "hls";
+    document.head.appendChild(sc);
+  }
+} catch { /* the player still loads its engine the old way */ }
+
 /* ------------------------------ page chrome ------------------------------ */
 
 if (titleParam) {
@@ -490,6 +507,18 @@ async function resolvePlan(n, level) {
     }
   }
 
+  // Instant replay: a plan resolved moments ago (a refresh, a
+  // back-button return, an accidental reload) should not pay the
+  // resolver again. Only plans whose address cannot rot are cached:
+  // our relay (re-signed per segment) and the lane (signed for
+  // hours) — ten minutes, session-scoped, playable plans only.
+  if (!n && !archiveMode) {
+    try {
+      const hit = JSON.parse(sessionStorage.getItem(`ars-plan:${lectureId}`) || "null");
+      if (hit && Date.now() - hit.t < 10 * 60 * 1000 && hit.plan && hit.plan.playable) return hit.plan;
+    } catch { /* storage unavailable: resolve normally */ }
+  }
+
   const knownFolder = currentPlan && currentPlan.url ? folderOf(currentPlan.url) : "";
   const fast = n && knownFolder ? `&folder=${encodeURIComponent(knownFolder)}` : "";
   // A recovery should resume at the quality the student was watching, not at
@@ -723,6 +752,11 @@ async function startStream() {
   }
 
   currentPlan = plan;
+  try {
+    if (plan && plan.playable && (String(plan.url || "").startsWith("/api/sign?") || plan.via === "eduhubpi")) {
+      sessionStorage.setItem(`ars-plan:${lectureId}`, JSON.stringify({ t: Date.now(), plan }));
+    }
+  } catch { /* storage unavailable: the next visit resolves fresh */ }
   silent = 0;
   attachPlayer(plan);
 }
