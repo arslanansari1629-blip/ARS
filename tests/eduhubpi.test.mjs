@@ -95,7 +95,7 @@ test("non-PW ids never reach the lane", async () => {
 test("the stream route races the lane instead of queueing behind it", async () => {
   const { readFile } = await import("node:fs/promises");
   const route = await readFile(new URL("../api/stream.mjs", import.meta.url), "utf8");
-  assert.match(route, /lanePromise = batch && id \? eduhubpiPlan\(batch, id, null\) : null;/, "the lane must start the moment batch+id are known");
+  assert.match(route, /lanePromise = batch && id\s*\? eduhubpiPlan\(batch, id, title \|\| poster/, "the lane must start the moment batch+id are known, carrying any names the page sent");
   assert.match(route, /timeoutMs: 12000/, "one request must never wait on the sleeping lane beyond the cap");
   assert.ok((route.match(/retryAfter\s*[:=]\s*8/g) || []).length >= 2, "both preparing answers must poll back in seconds, not 20");
 });
@@ -108,4 +108,15 @@ test("the ultra proxy races the ladder against the lane, first playable wins", a
   assert.match(route, /lanePromise\.then\(\(ln\) => \(ln && ln\.playable/, "the backup lane runs as the other racer");
   assert.match(route, /ultraProxy: "lane"/, "a lane win must say so in the answer");
   assert.match(route, /if \(!plan\) plan = await ownPromise;/, "when neither racer is playable, the real ladder verdict still rules (DRM, retry semantics)");
+});
+
+test("the lecture is named to the resolver, vidcloud play.php style", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const route = await readFile(new URL("../api/stream.mjs", import.meta.url), "utf8");
+  const lecture = await readFile(new URL("../public/assets/lecture.js", import.meta.url), "utf8");
+  const chapter = await readFile(new URL("../public/assets/chapter.js", import.meta.url), "utf8");
+  assert.match(route, /title, poster \} = query\(req\)/, "the route must accept the lecture's name and poster");
+  assert.match(route, /thumbnail: poster \|\| ""/, "the poster must reach the lane on the first parallel call");
+  assert.match(lecture, /&title=\$\{encodeURIComponent\(titleParam\)\}/, "the player must name the lecture");
+  assert.match(chapter, /&poster=\$\{encodeURIComponent\(item\.thumbnail\)\}/, "the chapter link must carry the poster");
 });

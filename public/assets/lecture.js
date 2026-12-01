@@ -34,6 +34,7 @@ const batchId = qs("batch");
 const subjectSlug = qs("subject");
 const lectureId = qs("id");
 const titleParam = qs("title");
+const posterParam = qs("poster");
 
 /**
  * Khazana lectures arrive by a different road.
@@ -495,10 +496,15 @@ async function resolvePlan(n, level) {
   // whatever a cold probe picks. `level` is a height ("720"), omitted when the
   // player has not attached a ladder yet.
   const wantLevel = n && level ? `&level=${encodeURIComponent(level)}` : "";
+  // Name the lecture to the resolver, the way vidcloud's play.php
+  // carries video_name + video_img: resolvers resolve named lectures
+  // measurably more reliably than bare ids, and the page already
+  // knows both from its own query.
+  const named = `${titleParam ? `&title=${encodeURIComponent(titleParam)}` : ""}${posterParam ? `&poster=${encodeURIComponent(posterParam)}` : ""}`;
   let plan = await api(
     `/api/stream?batch=${encodeURIComponent(batchId)}&subject=${encodeURIComponent(
       subjectSlug
-    )}&id=${encodeURIComponent(lectureId)}${fast}${wantLevel}${
+    )}&id=${encodeURIComponent(lectureId)}${named}${fast}${wantLevel}${
       n ? `&attempt=${n}` : ""
     }${n ? `&cb=${Date.now().toString(36)}` : ""}`
   );

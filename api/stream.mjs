@@ -147,7 +147,7 @@ export default async function handler(req, res) {
   if (req.method === "OPTIONS") return res.end();
   if (req.method !== "GET") return methodNotAllowed(res);
 
-  const { url, folder, id, batch, subject, attempt, level } = query(req);
+  const { url, folder, id, batch, subject, attempt, level, title, poster } = query(req);
   const mode = modeOf(req);
 
   try {
@@ -208,7 +208,9 @@ export default async function handler(req, res) {
       // during the signer outage this turns a serial 55 s wait into
       // whichever of the two answers lands first. The promise is
       // awaited only at the points that already asked the lane.
-      lanePromise = batch && id ? eduhubpiPlan(batch, id, null) : null;
+      lanePromise = batch && id
+        ? eduhubpiPlan(batch, id, title || poster ? { title: title || "", thumbnail: poster || "" } : null)
+        : null;
 
       // Outage fast lane, asked *before* the schedule: the schedule
       // read costs seconds the player does not have, and the lane

@@ -184,7 +184,11 @@ function watchUrl(item) {
     `/watch.html?batch=${encodeURIComponent(batchId)}` +
     `&subject=${encodeURIComponent(subjectSlug)}` +
     `&id=${encodeURIComponent(item.id)}` +
-    `&title=${encodeURIComponent(item.title)}`;
+    `&title=${encodeURIComponent(item.title)}` +
+    // The poster rides along (vidcloud's play.php shape): the watch
+    // page names it to the resolver, which resolves named lectures
+    // more reliably, and paints it while the stream prepares.
+    `${item.thumbnail ? `&poster=${encodeURIComponent(item.thumbnail)}` : ""}`;
   // An archive lecture has no schedule entry, so the player needs to know which
   // topic to read it out of: the contents call is addressed by program + subject
   // slug + chapter slug + topic slug, and all four travel here.
