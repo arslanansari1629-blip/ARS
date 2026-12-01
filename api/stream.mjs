@@ -18,6 +18,12 @@ async function eduhubpiPlan(batch, id, detail) {
   const got = await resolveViaEduHubPi(id, batch, {
     title: (detail && detail.title) || "",
     poster: (detail && detail.thumbnail) || "",
+    // One request never waits on the lane longer than this. A cold
+    // resolve there takes 15-55 s (sleeping free-tier host), and a
+    // timeout is reported as "processing" — the player polls every
+    // few seconds and starts the moment the job lands, while the
+    // student sees a live Preparing state instead of a hung spinner.
+    timeoutMs: 20000,
   }).catch(() => null);
   if (!got || got.drm) return null;
   if (got.processing) {
@@ -25,7 +31,7 @@ async function eduhubpiPlan(batch, id, detail) {
       playable: false,
       kind: "hls",
       url: "",
-      retryAfter: 20,
+      retryAfter: 8,
       preparing: true,
       reason:
         "This lecture's stream is being prepared on the backup signing service. This page keeps retrying on its own — playback starts automatically when it is ready.",
@@ -175,6 +181,7 @@ export default async function handler(req, res) {
       // (a re-encoded folder, a lecture that moved), so fall through to it.
     }
 
+    let lanePromise = null;
     if (!rawUrl) {
       if (!batch || !subject || !id) {
         return badRequest(res, "Provide url, or batch + subject + id");
@@ -195,6 +202,14 @@ export default async function handler(req, res) {
         });
       }
 
+      // The backup lane starts NOW, in parallel — not after the
+      // schedule. Its fetch runs while the schedule is read and the
+      // signer ladder climbs, so whichever door opens first wins;
+      // during the signer outage this turns a serial 55 s wait into
+      // whichever of the two answers lands first. The promise is
+      // awaited only at the points that already asked the lane.
+      lanePromise = batch && id ? eduhubpiPlan(batch, id, null) : null;
+
       // Outage fast lane, asked *before* the schedule: the schedule
       // read costs seconds the player does not have, and the lane
       // needs only batch + id (the watch page loads titles and notes
@@ -206,7 +221,7 @@ export default async function handler(req, res) {
       if (batch && id && !(typeof process !== "undefined" && process.env && process.env.PW_TOKEN)) {
         const src = tokenState().source || "";
         if (src === "built-in fallback" || /\(stale\)$/.test(src)) {
-          const lane = await eduhubpiPlan(batch, id, null);
+          const lane = await lanePromise;
           if (lane && lane.playable) {
             return json(res, 200, { success: true, ...lane, resolvedFrom: "" }, 60);
           }
@@ -250,7 +265,7 @@ export default async function handler(req, res) {
       }
 
       if (!rawUrl) {
-        const lane = await eduhubpiPlan(batch, id, detail);
+        const lane = await (lanePromise || eduhubpiPlan(batch, id, detail));
         if (lane) {
           return json(res, 200, { success: true, ...lane, resolvedFrom: "" }, lane.playable ? 60 : 0);
         }
@@ -313,12 +328,12 @@ export default async function handler(req, res) {
     // lane before answering. A "processing" answer does not replace
     // the plan — it only stretches the retry the player already makes.
     if (!plan.playable && batch && id && !plan.drm && plan.kind !== "drm") {
-      const lane = await eduhubpiPlan(batch, id, detail);
+      const lane = await (lanePromise || eduhubpiPlan(batch, id, detail));
       if (lane && lane.playable) {
         return json(res, 200, { success: true, ...lane, resolvedFrom: rawUrl }, 60);
       }
       if (lane && lane.preparing) {
-        plan.retryAfter = 20;
+        plan.retryAfter = 8;
         plan.reason = lane.reason;
       }
     }

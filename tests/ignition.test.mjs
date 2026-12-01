@@ -45,6 +45,6 @@ test("the spectacle is gated for lite tier and reduced motion", () => {
 });
 
 test("the service worker ships wave nine to returning readers", () => {
-  assert.match(sw, /arsvibe-v89/, "cached-asset changes must bump the SW version");
+  assert.match(sw, /arsvibe-v90/, "cached-asset changes must bump the SW version");
   assert.match(sw, /"\/assets\/ignition\.js"/, "ignition module must be pre-cached in the shell");
 });

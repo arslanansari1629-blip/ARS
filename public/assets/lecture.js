@@ -590,8 +590,8 @@ async function startStream() {
   // `preparing` is the backup lane still resolving this lecture for
   // the first time (an upstream job that can take minutes): it earns
   // a longer patience than a plain outage — 15 rounds at the server's
-  // 20 s delay is ~5 minutes, after which the message below takes
-  // over with its own retry.
+  // 8 s delay is ~2 minutes of live polling, after which the message
+  // below takes over with its own retry.
   if (
     plan &&
     !plan.playable &&
