@@ -13326,3 +13326,38 @@ html[data-theme="dark"] .scroll-progress {
   .apex-ember, .apex-charge { display: none; }
   .card::after, .nav-links a { transition: none; }
 }
+
+/* ==========================================================================
+   WAVE NINETEEN — UNACADEMY (coming-soon platform page)
+   The platform is not live, so this page sells the launch honestly:
+   what is coming, what it will include, and a one-tap interest save.
+   No fake catalogue, no borrowed batches.
+   ========================================================================== */
+.ua-hero { position: relative; text-align: center; padding: 56px 20px 40px; }
+.ua-soon-badge {
+  display: inline-block; padding: 5px 14px; border-radius: 999px;
+  border: 1px solid var(--rule); color: var(--ink-2);
+  font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase;
+  background: var(--card);
+}
+.ua-hero-brand { display: flex; flex-direction: column; align-items: center; gap: 18px; margin-top: 22px; }
+.ua-hero-brand img { border-radius: 22px; }
+.ua-hero-brand h1 { font-size: clamp(34px, 6vw, 58px); line-height: 1.05; margin: 0; color: var(--ink); }
+.ua-hero p { max-width: 640px; margin: 18px auto 0; color: var(--ink-3); }
+.ua-actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 26px; }
+.ua-interest-msg { color: var(--ink-2); font-size: 14px; }
+.ua-cats, .ua-feats, .ua-now { padding: 28px 0 8px; }
+.ua-cats h2, .ua-feats h2, .ua-now h2 { color: var(--ink); font-size: 22px; margin: 0 0 16px; }
+.ua-cat-grid, .ua-feat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.ua-cat, .ua-feat {
+  background: var(--card); border: 1px solid var(--hair); border-radius: 16px;
+  padding: 18px; display: flex; flex-direction: column; gap: 6px;
+}
+.ua-cat b, .ua-feat b { color: var(--ink); }
+.ua-cat span, .ua-feat span { color: var(--ink-3); font-size: 14px; }
+.ua-now-links { display: flex; gap: 10px; flex-wrap: wrap; }
+.ua-now-links a {
+  color: var(--ink); text-decoration: none; background: var(--card);
+  border: 1px solid var(--hair); border-radius: 999px; padding: 10px 18px;
+}
+.ua-now-links a:hover { border-color: var(--rule); }
