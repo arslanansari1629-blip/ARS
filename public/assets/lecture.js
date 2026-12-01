@@ -469,6 +469,8 @@ function isPermanent(reason) {
   );
 }
 
+const streamApi = (path) => api(path, { timeoutMs: 30000 });
+
 async function resolvePlan(n, level) {
   // A Khazana lecture has no schedule to look up: the contents call the chapter
   // list already made returns the CloudFront `master.mpd` directly, and
@@ -477,12 +479,12 @@ async function resolvePlan(n, level) {
   // place.
   const viaUrl = archiveMode ? knownVideoUrl : directVideoUrl;
   if (viaUrl) {
-    let plan = await api(`/api/stream?url=${encodeURIComponent(viaUrl)}`);
+    let plan = await streamApi(`/api/stream?url=${encodeURIComponent(viaUrl)}`);
     if (plan && !plan.playable && !plan.retryAfter && silent < SILENT_ATTEMPTS) {
       // Signing is rate-limited now and then; one refresh is cheaper than an
       // error the reader cannot act on.
       silent += 1;
-      plan = await api(`/api/stream?url=${encodeURIComponent(viaUrl)}&attempt=${n || 1}&cb=${Date.now().toString(36)}`);
+      plan = await streamApi(`/api/stream?url=${encodeURIComponent(viaUrl)}&attempt=${n || 1}&cb=${Date.now().toString(36)}`);
     }
     return plan;
   }
@@ -530,7 +532,7 @@ async function resolvePlan(n, level) {
   // measurably more reliably than bare ids, and the page already
   // knows both from its own query.
   const named = `${titleParam ? `&title=${encodeURIComponent(titleParam)}` : ""}${posterParam ? `&poster=${encodeURIComponent(posterParam)}` : ""}`;
-  let plan = await api(
+  let plan = await streamApi(
     `/api/stream?batch=${encodeURIComponent(batchId)}&subject=${encodeURIComponent(
       subjectSlug
     )}&id=${encodeURIComponent(lectureId)}${named}${fast}${wantLevel}${
@@ -550,7 +552,7 @@ async function resolvePlan(n, level) {
     if (!rawUrl) {
       return { playable: false, reason: "This class has no released video yet, or the streaming pipeline for it is not ready yet." };
     }
-    plan = await api(`/api/stream?url=${encodeURIComponent(rawUrl)}`);
+    plan = await streamApi(`/api/stream?url=${encodeURIComponent(rawUrl)}`);
   }
   return plan;
 }

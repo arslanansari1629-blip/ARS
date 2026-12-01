@@ -37,7 +37,7 @@ test("the watch page preloads the player module", () => {
 });
 
 test("the service worker ships wave sixteen to returning readers", () => {
-  assert.match(sw, /arsvibe-v93/, "cached-asset changes must bump the SW version");
+  assert.match(sw, /arsvibe-v94/, "cached-asset changes must bump the SW version");
 });
 
 test("chapter warm-up hands the finished plan to the watch page", async () => {
@@ -47,4 +47,14 @@ test("chapter warm-up hands the finished plan to the watch page", async () => {
   assert.match(chapter, /if \(url\.startsWith\("\/api\/sign\?"\)\) fetch\(url/, "our relay's first playlist must be warmed after a playable plan");
   assert.match(chapter, /plan\.via !== "eduhubpi"/, "only non-rotting plan addresses may enter the instant cache");
   assert.match(chapter, /&title=\$\{encodeURIComponent\(title\)\}/, "the warm-up must name the lecture to the resolver");
+});
+
+test("a hung stream request times out and becomes a retry, not a forever spinner", async () => {
+  const app = await readFile(new URL("../public/assets/app.js", import.meta.url), "utf8");
+  const lecture = await readFile(new URL("../public/assets/lecture.js", import.meta.url), "utf8");
+  assert.match(app, /timeoutMs = 0/, "the shared API helper must support explicit request deadlines");
+  assert.match(app, /new AbortController\(\)/, "deadlines must abort the underlying fetch");
+  assert.match(app, /Request timed out after/, "a timeout must be an explainable retryable error");
+  assert.match(lecture, /const streamApi = \(path\) => api\(path, \{ timeoutMs: 30000 \}\);/, "stream resolves must carry the 30s deadline");
+  assert.match(lecture, /await streamApi\(\s*`\/api\/stream\?batch=/, "the main lecture resolve must use the deadline");
 });

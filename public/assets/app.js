@@ -123,7 +123,23 @@ export function rememberBatch(batch) {
 /* ---------------------------------- fetch --------------------------------- */
 
 async function fetchJson(url, opts = {}) {
-  const res = await fetch(url, { headers: { Accept: "application/json" }, ...opts });
+  const { timeoutMs = 0, signal, ...fetchOpts } = opts || {};
+  let controller = null;
+  let timer = null;
+  let effectiveSignal = signal;
+  if (timeoutMs > 0 && typeof AbortController === "function" && !signal) {
+    controller = new AbortController();
+    effectiveSignal = controller.signal;
+    timer = setTimeout(() => {
+      try { controller.abort(new Error(`Request timed out after ${Math.round(timeoutMs / 1000)}s`)); } catch { /* older runtimes */ }
+    }, timeoutMs);
+  }
+  let res;
+  try {
+    res = await fetch(url, { headers: { Accept: "application/json" }, ...fetchOpts, signal: effectiveSignal });
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
   const text = await res.text();
   let data = null;
   try {
@@ -148,8 +164,8 @@ async function fetchJson(url, opts = {}) {
  * fetches the upstream JSON through the public CORS relay and normalises it
  * client-side, so the site keeps working with live data.
  */
-export async function api(path, { proxyFallback = null } = {}) {
-  const data = await fetchJson(path);
+export async function api(path, { proxyFallback = null, timeoutMs = 0 } = {}) {
+  const data = await fetchJson(path, { timeoutMs });
   if (data && data.needsProxy && proxyFallback) {
     return proxyFallback(data);
   }
