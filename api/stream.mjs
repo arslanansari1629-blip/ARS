@@ -23,7 +23,7 @@ async function eduhubpiPlan(batch, id, detail) {
     // timeout is reported as "processing" — the player polls every
     // few seconds and starts the moment the job lands, while the
     // student sees a live Preparing state instead of a hung spinner.
-    timeoutMs: 20000,
+    timeoutMs: 12000,
   }).catch(() => null);
   if (!got || got.drm) return null;
   if (got.processing) {
