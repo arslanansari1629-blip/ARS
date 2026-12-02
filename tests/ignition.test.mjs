@@ -24,5 +24,5 @@ test("the whole site runs in the lite tier, permanently", () => {
 
 test("the service worker no longer precaches the removed spectacle", () => {
   assert.doesNotMatch(sw, /ignition\.js|vfx\.js|opening\.js/);
-  assert.match(sw, /arsvibe-v99/);
+  assert.match(sw, /arsvibe-v100/);
 });

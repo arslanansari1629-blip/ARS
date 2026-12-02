@@ -446,3 +446,9 @@ test("/api/sign refuses a direct URL that is not PW media infrastructure", async
   assert.equal(res.statusCode, 400);
   assert.equal(JSON.parse(res.body).success, false);
 });
+
+test("a segment mint outlives the slow proxy lanes (owner bug: playable but frozen)", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const sign = await readFile(new URL("../lib/sign.mjs", import.meta.url), "utf8");
+  assert.match(sign, /isMedia \? 20000 : 30000/, "segments earn 20s, playlists 30s — the 9s cap killed every proxy-lane mint");
+});

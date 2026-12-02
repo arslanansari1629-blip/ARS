@@ -742,14 +742,16 @@ export class ProPlayer {
       fragLoadingMaxRetryTimeout: 3000,
       manifestLoadingMaxRetryTimeout: 3000,
       levelLoadingMaxRetryTimeout: 3000,
-      // Timeouts sized so a dead signer stalls one retry cycle, not half a
-      // lecture: a fragment that has not moved in 8 s is not "slow", it is
-      // gone, and the retry budget below is what brings it back. (This was
-      // 20 s: one hung segment froze the picture for twenty seconds before
-      // anything retried — the single biggest "buffering" complaint.)
-      fragLoadingTimeOut: 8000,
-      manifestLoadingTimeOut: 8000,
-      levelLoadingTimeOut: 8000,
+      // Timeouts sized to the signer that actually answers: in the
+      // current outage the direct doors refuse in milliseconds and the
+      // surviving proxy lanes mint in 15-25 s, so an 8 s fragment
+      // timeout declared every slow-but-alive segment "gone" and the
+      // picture froze on a playable plan. A fragment now earns 20 s
+      // (the retry budget still handles true deaths), playlists 20 s,
+      // and our own locally-minted master only needs 10.
+      fragLoadingTimeOut: 20000,
+      manifestLoadingTimeOut: 10000,
+      levelLoadingTimeOut: 20000,
       lowLatencyMode: false,
       enableWorker: true,
       // Start no higher than the first second of the lecture: fetching a few

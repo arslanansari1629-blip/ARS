@@ -10,13 +10,13 @@ import { readFile } from "node:fs/promises";
 const root = new URL("../", import.meta.url);
 const read = (p) => readFile(new URL(p, root), "utf8");
 
-test("a hung fragment fails fast and retries fast", async () => {
+test("a slow fragment is waited out, a hung one retries fast", async () => {
   const player = await read("public/assets/player.js");
-  assert.match(player, /fragLoadingTimeOut: 8000/);
-  assert.doesNotMatch(player, /fragLoadingTimeOut: 20000/);
+  assert.match(player, /fragLoadingTimeOut: 20000/);
+  assert.doesNotMatch(player, /fragLoadingTimeOut: 8000/, "8s declared slow-but-alive mints dead");
   assert.match(player, /fragLoadingRetryDelay: 250/);
   assert.match(player, /fragLoadingMaxRetryTimeout: 3000/);
-  assert.match(player, /manifestLoadingTimeOut: 8000/);
+  assert.match(player, /manifestLoadingTimeOut: 10000/);
 });
 
 test("the first fragment is the smallest rendition", async () => {
