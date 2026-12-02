@@ -762,7 +762,7 @@ async function startStream() {
 
   currentPlan = plan;
   try {
-    if (plan && plan.playable && (String(plan.url || "").startsWith("/api/sign?") || plan.via === "eduhubpi")) {
+    if (plan && plan.playable && String(plan.url || "").startsWith("/api/sign?")) {
       sessionStorage.setItem(`ars-plan:${lectureId}`, JSON.stringify({ t: Date.now(), plan }));
     }
   } catch { /* storage unavailable: the next visit resolves fresh */ }

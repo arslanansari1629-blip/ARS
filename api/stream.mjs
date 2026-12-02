@@ -4,90 +4,6 @@ import hlsHandler from "../lib/hls.mjs";
 import downloadHandler from "../lib/download-route.mjs";
 import { resolveStream, parseFolder, fetchSchedule } from "../lib/api-data.mjs";
 import { explainNoVideo } from "../lib/playback.mjs";
-import { resolveViaEduHubPi, warmEduHubPiIndex, eduhubPlanUrl } from "../lib/eduhubpi.mjs";
-import eduhubMediaHandler from "../lib/eduhub-media.mjs";
-import { tokenState } from "../lib/pw-auth.mjs";
-
-/**
- * Fallback lane: when our own signer ladder cannot sign a lecture
- * (the November 2026 relay outage — every signer 403s the only token
- * this site holds), ask the public EduHubPi API, which resolves PW
- * lectures on its own infrastructure and serves a CORS-open stream.
- * Returns a plan-shaped object, or null when the lane has nothing.
- */
-async function eduhubpiPlan(batch, id, detail, subject, topicId = "") {
-  const got = await resolveViaEduHubPi(id, batch, {
-    title: (detail && detail.title) || "",
-    poster: (detail && detail.thumbnail) || "",
-    subjectId: /^[0-9a-f]{24}$/i.test(String(subject || "")) ? String(subject) : "",
-    topicId: /^[0-9a-f]{24}$/i.test(String(topicId || "")) ? String(topicId) : "",
-    // One request never waits on the lane longer than this. A cold
-    // resolve there takes 15-55 s (sleeping free-tier host), and a
-    // timeout is reported as "processing" — the player polls every
-    // few seconds and starts the moment the job lands, while the
-    // student sees a live Preparing state instead of a hung spinner.
-    timeoutMs: 25000,
-  }).catch(() => null);
-  if (!got || got.drm) return null;
-  if (got.broken) {
-    return {
-      playable: false,
-      kind: "hls",
-      url: "",
-      upstreamBroken: true,
-      retryAfter: 60,
-      reason:
-        "This lecture's video is unavailable on the upstream service right now (their own player gets the same answer). It is queued for an automatic recheck — try again in a little while; your notes and DPPs below still work.",
-      ...(detail ? { lecture: detail } : {}),
-    };
-  }
-  if (got.processing) {
-    return {
-      playable: false,
-      kind: "hls",
-      url: "",
-      // Poll at the service's own cadence (`poll_ms`, 2 s) instead of a
-      // flat 8 s: a job that lands at second 3 now starts at second 4.
-      // Clamped so a stray tiny value cannot spin the player.
-      retryAfter: got.pollMs ? Math.min(8, Math.max(2, Math.round(got.pollMs / 1000))) : 8,
-      preparing: true,
-      ...(Number.isFinite(got.progress) ? { progress: got.progress } : {}),
-      reason:
-        "This lecture's stream is being prepared on the backup signing service. This page keeps retrying on its own — playback starts automatically when it is ready.",
-      ...(detail ? { lecture: detail } : {}),
-    };
-  }
-  return {
-    playable: true,
-    kind: "hls",
-    engine: "hls",
-    // Advance proxy: media rides our own edge proxy carrying their raw
-    // signed stream URL — not their free-tier proxy host, which sleeps
-    // when idle and would carry every segment of the lecture.
-    url: eduhubPlanUrl(got),
-    renditions: [],
-    reason: "",
-    via: "eduhubpi",
-    proxy: "ars-eduhub",
-    ...(detail ? { lecture: detail } : {}),
-  };
-}
-
-/**
- * Await the lane with a hard wait-box. The lane's own fetch may hold
- * for 25 s to register EduHubPi's job, but one /api/stream answer must
- * land in seconds: when the box expires the caller answers "preparing"
- * and the player polls — the next poll hits EduHubPi's by-then-warm
- * cache. Returns the LANE_WAITING sentinel on timeout.
- */
-const LANE_WAITING = Symbol("lane-waiting");
-async function awaitLane(promise, ms) {
-  if (!promise) return null;
-  return Promise.race([
-    promise,
-    new Promise((resolve) => setTimeout(() => resolve(LANE_WAITING), ms)),
-  ]);
-}
 
 /**
  * GET /api/stream?batch=&subject=&id=      → resolve a playable plan for a lecture
@@ -176,10 +92,6 @@ export default async function handler(req, res) {
   const action = query(req).action;
   if (await maintenanceGate(req, res)) return;
   if (action === "hls") return hlsHandler(req, res);
-  // The EduHubPi advance proxy rides this function for the same reason:
-  // it keeps its own CORS/host rules, so it is dispatched before this
-  // route writes anything.
-  if (action === "eduhub-media") return eduhubMediaHandler(req, res);
   // `/api/download` is rewritten onto this function for the same reason: it is
   // one more route, and the plan allows twelve functions. It keeps its own CORS,
   // its own headers and its own attachment behaviour, so it is dispatched before
@@ -224,7 +136,6 @@ export default async function handler(req, res) {
       // (a re-encoded folder, a lecture that moved), so fall through to it.
     }
 
-    let lanePromise = null;
     if (!rawUrl) {
       if (!batch || !subject || !id) {
         return badRequest(res, "Provide url, or batch + subject + id");
@@ -243,55 +154,6 @@ export default async function handler(req, res) {
           ),
           hint: "Fetch the relay, read data.videoDetails.videoUrl, then call /api/stream?url=",
         });
-      }
-
-      // The backup lane starts NOW, in parallel — not after the
-      // schedule. Its fetch runs while the schedule is read and the
-      // signer ladder climbs, so whichever door opens first wins;
-      // during the signer outage this turns a serial 55 s wait into
-      // whichever of the two answers lands first. The promise is
-      // awaited only at the points that already asked the lane.
-      lanePromise = batch && id
-        ? eduhubpiPlan(batch, id, title || poster ? { title: title || "", thumbnail: poster || "" } : null, subjectId || subject, topicId)
-        : null;
-      // Batch warm kick: their index pass pre-resolves the whole batch
-      // into their cache, so the *next* lecture in this batch opens
-      // instantly. Fire-and-forget and throttled per batch — it must
-      // never delay this lecture's own resolve.
-      if (batch) warmEduHubPiIndex(batch).catch(() => {});
-
-      // Outage fast lane, asked *before* the schedule: the schedule
-      // read costs seconds the player does not have, and the lane
-      // needs only batch + id (the watch page loads titles and notes
-      // on its own parallel call anyway). tokenState() reads the
-      // cache without minting — asking resolveToken() here used to
-      // spend a whole mint race (up to ~12 s cold) just to learn
-      // what this line knows for free. An env-pinned real token
-      // disables the lane-first order: our own ladder outranks it.
-      if (batch && id && !(typeof process !== "undefined" && process.env && process.env.PW_TOKEN)) {
-        const src = tokenState().source || "";
-        if (src === "built-in fallback" || /\(stale\)$/.test(src)) {
-          const lane = await awaitLane(lanePromise, 10000);
-          if (lane === LANE_WAITING) {
-            return json(res, 200, {
-              success: true,
-              playable: false,
-              kind: "hls",
-              url: "",
-              retryAfter: 2,
-              preparing: true,
-              reason:
-                "This lecture's stream is being prepared on the backup signing service. This page keeps retrying on its own — playback starts automatically when it is ready.",
-              resolvedFrom: "",
-            }, 0);
-          }
-          if (lane && lane.playable) {
-            return json(res, 200, { success: true, ...lane, resolvedFrom: "" }, 60);
-          }
-          if (lane && lane.preparing) {
-            return json(res, 200, { success: true, ...lane, resolvedFrom: "" }, 0);
-          }
-        }
       }
 
       const sched = await readSchedule(batch, subject, id);
@@ -328,24 +190,6 @@ export default async function handler(req, res) {
       }
 
       if (!rawUrl) {
-        let lane = await awaitLane(lanePromise || eduhubpiPlan(batch, id, detail, subjectId || subject, topicId), 8000);
-        if (lane === LANE_WAITING) {
-          return json(res, 200, {
-            success: true,
-            playable: false,
-            kind: "hls",
-            url: "",
-            retryAfter: 2,
-            preparing: true,
-            reason:
-              "This lecture's stream is being prepared on the backup signing service. This page keeps retrying on its own — playback starts automatically when it is ready.",
-            resolvedFrom: "",
-            ...(detail ? { lecture: detail } : {}),
-          }, 0);
-        }
-        if (lane) {
-          return json(res, 200, { success: true, ...lane, resolvedFrom: "" }, lane.playable ? 60 : 0);
-        }
         return json(
           res,
           200,
@@ -365,32 +209,12 @@ export default async function handler(req, res) {
     // `&attempt=N` (the player sends one on every retry) means "do not hand me
     // the plan you cached" — a cached plan points at the signer host that was
     // reachable a few minutes ago, which is exactly the one that just failed.
-    //
-    // ULTRA PROXY: our signer ladder and the backup lane now race,
-    // first playable answer wins. The two methods the reference
-    // players use — sign the CloudFront address yourself (vidcloud's
-    // play.php) or ask a resolver that signs on its own side
-    // (aryavidya's lane) — stop being a queue and become a race, so
-    // a sleeping lane can no longer hold a working ladder hostage,
-    // and a refused ladder no longer waits out a cold lane.
-    const ownPromise = resolveStream({
+    const plan = await resolveStream({
       rawUrl,
       folder: folderHint || parseFolder(rawUrl),
       fresh: Number(attempt || 0) > 0,
       startLevel: level || "",
     });
-    let plan = null;
-    if (lanePromise) {
-      const winner = await Promise.race([
-        ownPromise.then((pl) => (pl && pl.playable ? { src: "own", plan: pl } : null)).catch(() => null),
-        lanePromise.then((ln) => (ln && ln.playable ? { src: "lane", plan: ln } : null)).catch(() => null),
-      ]);
-      if (winner && winner.src === "lane") {
-        return json(res, 200, { success: true, ...winner.plan, resolvedFrom: rawUrl, ultraProxy: "lane" }, 60);
-      }
-      if (winner) plan = winner.plan;
-    }
-    if (!plan) plan = await ownPromise;
 
     // A live plan is only real once the teacher is actually streaming:
     // the address exists in the schedule from the moment the class is
@@ -419,29 +243,6 @@ export default async function handler(req, res) {
         });
       }
       started.body?.cancel?.().catch?.(() => {});
-    }
-
-    // Our signer ladder could not sign this lecture: ask the backup
-    // lane before answering. A "processing" answer does not replace
-    // the plan — it only stretches the retry the player already makes.
-    if (!plan.playable && batch && id && !plan.drm && plan.kind !== "drm") {
-      let lane = await awaitLane(lanePromise || eduhubpiPlan(batch, id, detail, subjectId || subject, topicId), 8000);
-      if (lane === LANE_WAITING) {
-        plan.preparing = true;
-        plan.retryAfter = 2;
-        lane = null;
-      }
-      if (lane && lane.playable) {
-        return json(res, 200, { success: true, ...lane, resolvedFrom: rawUrl }, 60);
-      }
-      if (lane && lane.preparing) {
-        plan.retryAfter = lane.retryAfter || 8;
-        plan.reason = lane.reason;
-      }
-      if (lane && lane.upstreamBroken) {
-        plan.retryAfter = lane.retryAfter || 60;
-        plan.reason = lane.reason;
-      }
     }
 
     // The schedule succeeded but no rendition answered: upstream signing is

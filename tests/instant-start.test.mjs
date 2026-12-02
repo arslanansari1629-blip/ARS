@@ -28,7 +28,7 @@ test("the engine warms at boot, in parallel with the resolve", () => {
 test("a just-resolved plan makes replays and refreshes instant", () => {
   assert.match(lecture, /ars-plan:\$\{lectureId\}/, "the per-lecture plan cache key missing");
   assert.match(lecture, /10 \* 60 \* 1000/, "the cache lives ten minutes, no longer");
-  assert.match(lecture, /startsWith\("\/api\/sign\?"\) \|\| plan\.via === "eduhubpi"/, "only non-rotting addresses may be cached");
+  assert.ok(lecture.includes('startsWith("/api/sign?")'), "only non-rotting addresses may be cached");
   assert.match(lecture, /hit\.plan\.playable/, "only playable plans may be replayed from cache");
 });
 
@@ -37,7 +37,7 @@ test("the watch page preloads the player module", () => {
 });
 
 test("the service worker ships wave sixteen to returning readers", () => {
-  assert.match(sw, /arsvibe-v98/, "cached-asset changes must bump the SW version");
+  assert.match(sw, /arsvibe-v99/, "cached-asset changes must bump the SW version");
 });
 
 test("chapter warm-up hands the finished plan to the watch page", async () => {
@@ -45,7 +45,7 @@ test("chapter warm-up hands the finished plan to the watch page", async () => {
   assert.match(chapter, /document\.addEventListener\("pointerdown", warmFromAnchor/, "touch presses must start the resolver before navigation");
   assert.match(chapter, /sessionStorage\.setItem\(`ars-plan:\$\{id\}`/, "a warmed playable plan must be cached for the watch page");
   assert.match(chapter, /if \(url\.startsWith\("\/api\/sign\?"\)\) fetch\(url/, "our relay's first playlist must be warmed after a playable plan");
-  assert.match(chapter, /plan\.via !== "eduhubpi"/, "only non-rotting plan addresses may enter the instant cache");
+  assert.doesNotMatch(chapter, /eduhubpi/i, "the removed lane must not be referenced");
   assert.match(chapter, /&title=\$\{encodeURIComponent\(title\)\}/, "the warm-up must name the lecture to the resolver");
 });
 
