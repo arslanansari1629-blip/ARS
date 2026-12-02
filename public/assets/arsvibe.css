@@ -13361,3 +13361,21 @@ html[data-theme="dark"] .scroll-progress {
   border: 1px solid var(--hair); border-radius: 999px; padding: 10px 18px;
 }
 .ua-now-links a:hover { border-color: var(--rule); }
+
+/* ==========================================================================
+   WAVE TWENTY — SMOOTH MODE (owner request: "site is lagging too much,
+   remove all animations and BMW sound and make site smooth")
+   Every decorative animation and transition is off, for every user, on
+   every device — no tier check, no opt-in. The spectacle layers that
+   JS used to inject (cursor engines, aurora, sheens, tickers) are
+   hidden outright, and the perf engine now pins the lite tier so no
+   animation engine ever arms. What remains is the black premium
+   design itself: colour, layout and glow are paint, not motion.
+   ========================================================================== */
+*, *::before, *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+.ultra-cursor-dot, .ultra-cursor-ring, .ultra-cursor-glow, .ultra-spark,
+.aurora-canvas, .fx-cursor-layer, .ars-opening { display: none !important; }

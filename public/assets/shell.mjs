@@ -825,9 +825,12 @@ mount();
     const mem = Number(navigator.deviceMemory || 4);
     const cores = Number(navigator.hardwareConcurrency || 4);
     const slowNet = Boolean(conn.saveData) || /^(slow-)?2g$|^3g$/.test(conn.effectiveType || "");
-    let tier = "ultra";
-    if (conn.saveData || /^(slow-)?2g$/.test(conn.effectiveType || "") || mem <= 2 || cores <= 2) tier = "lite";
-    else if (slowNet || mem <= 4 || cores <= 4) tier = "balanced";
+    // SMOOTH MODE (owner request): spectacle cost more than it earned —
+    // the site now runs permanently in the lite tier on every device.
+    // Content was never allowed to depend on the fireworks, so nothing
+    // is lost but the lag: every FX engine gates on this tier and
+    // simply never arms.
+    let tier = "lite";
     const apply = (t) => {
       rootEl.dataset.perf = t;
       window.ArsVibePerf = { tier: t, mem, cores, effectiveType: conn.effectiveType || "" };

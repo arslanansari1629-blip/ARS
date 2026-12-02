@@ -31,7 +31,7 @@
    module with no way to notice: the deploy succeeds, the file on the server is
    new, and the browser never asks for it again. That is what "I fixed it but you
    still see the old behaviour" looks like — twice, in this project's history. */
-const VERSION = "arsvibe-v97";
+const VERSION = "arsvibe-v98";
 const SHELL_CACHE = `${VERSION}-shell`;
 const PAGE_CACHE = `${VERSION}-pages`;
 const FILE_CACHE = `${VERSION}-files`;
@@ -60,11 +60,8 @@ const SHELL_ASSETS = [
   "/assets/vendor/dash.all.min.js",
   // Wave nine IGNITION: the home hero's burnout synth + cockpit. In the
   // shell so the first-touch blast never waits on the network.
-  "/assets/ignition.js",
   // Wave ten REAL VFX: the hero's film-grade particle/post stack.
-  "/assets/vfx.js",
   // Wave twelve OPENING CREDITS: the studio intro conductor.
-  "/assets/opening.js",
   // The dedicated Next Toppers player + the native Vidyakul client.
   "/assets/ntwatch.js",
   "/assets/ntwatch.css",
