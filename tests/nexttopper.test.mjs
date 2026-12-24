@@ -289,3 +289,15 @@ test("the /nexttopper page carries the catalogue + player contract", async () =>
   assert.match(js, /view=content/, "folder wiring missing");
   assert.match(js, /view=play/, "play wiring missing");
 });
+
+test("the Nexthope stack moved to apps.nexthope.sbs — the old host redirects every path to the new homepage", async () => {
+  const src = await readFile(new URL("../lib/nexttopper.mjs", import.meta.url), "utf8");
+  assert.match(src, /apps\.nexthope\.sbs/, "the primary base must be the live Nexthope host");
+  assert.match(src, /NEXTTOPPER_API_BASE \|\| process\.env\.ALLEN_API_BASE \|\| "https:\/\/apps\.nexthope\.sbs"/, "ntBase() must default to the live host");
+  assert.match(src, /\[264, "10TH ABHAY BATCH 2027"/, "the December 2026 rail snapshot must carry course 264");
+});
+
+test("the Allen stack moved with it — allenBase() defaults to the same live host", async () => {
+  const src = await readFile(new URL("../lib/allen.mjs", import.meta.url), "utf8");
+  assert.match(src, /ALLEN_API_BASE \|\| "https:\/\/apps\.nexthope\.sbs"/, "allenBase() must default to the live host");
+});
