@@ -431,3 +431,50 @@ test("when the first relay also fails, the second one (codetabs) carries the cat
     resetNtCache();
   }
 });
+
+test("a catalogue that is pure snapshot says needsDirect and hands the browser the exact URLs", async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: false, status: 403, headers: { get: () => "text/html" }, text: async () => "Just a moment..." });
+  try {
+    resetNtCache();
+    const out = await call({ view: "batches" });
+    assert.equal(out.body.success, true, "the built-in snapshot still serves");
+    assert.equal(out.body.needsDirect, true, "an all-snapshot catalogue must ask the browser for a direct fetch");
+    assert.ok(Array.isArray(out.body.directUrls) && out.body.directUrls.length === 2);
+    assert.match(out.body.directUrls[0], /apps\.nexthope\.sbs\/nexttopper\/batches_latest\.json$/);
+    assert.match(out.body.directUrls[1], /apps\.nexthope\.sbs\/nexttopper\/api\/all-courses\?view_type=1/);
+  } finally {
+    globalThis.fetch = realFetch;
+    resetNtCache();
+  }
+});
+
+test("a live catalogue is served plainly — needsDirect stays off when real rows came in", async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    const jsonRes = (obj) => ({ ok: true, status: 200, headers: { get: () => "application/json" }, url: u, text: async () => JSON.stringify(obj) });
+    if (u.includes("batches_latest.json")) return jsonRes({ new: [{ id: 264, title: "10TH ABHAY BATCH 2027", thumbnail: "https://d.cloudfront.net/x.png" }], old: [] });
+    if (u.includes("batches.json")) return jsonRes({ new: [] });
+    return jsonRes({ data: [{ layout_type: "course_list_layout", list: [{ id: 271, title: "NEET DRONA PLUS" }] }] });
+  };
+  try {
+    resetNtCache();
+    const out = await call({ view: "batches" });
+    assert.equal(out.body.success, true);
+    assert.ok(out.body.items.some((c) => c.id === "271" && !c.rail), "live rows must land");
+    assert.equal(out.body.needsDirect, false, "a live catalogue must not ask the browser to redo it");
+    assert.deepEqual(out.body.directUrls, []);
+  } finally {
+    globalThis.fetch = realFetch;
+    resetNtCache();
+  }
+});
+
+test("the /nexttopper page browser-direct fallback carries the contract", async () => {
+  const js = await readFile(new URL("../public/assets/nexttopper.js", import.meta.url), "utf8");
+  assert.match(js, /needsDirect/, "the page must honour the server's needsDirect flag");
+  assert.match(js, /ntDirectFetch/, "the page must try the direct URLs itself");
+  assert.match(js, /api\.allorigins\.win\/raw\?url=/, "the browser must also try the public relay");
+  assert.match(js, /batches_latest|ntBrowserCourseList/, "the page must normalise the rail JSON shape client-side");
+});

@@ -6,6 +6,123 @@
 
 const $ = (s) => document.querySelector(s);
 const api = (qs) => fetch(`/api/nexttopper?${qs}`, { headers: { Accept: "application/json" } }).then((r) => r.json());
+
+/* ---- browser-direct fallback -------------------------------------
+   The Nexthope host sits behind a Cloudflare managed challenge that
+   403s datacenter IPs (our Worker included) but lets real browsers
+   straight through. When the server says `needsDirect`, the browser
+   fetches the same URLs itself — first directly, then via the public
+   CORS relay — and normalises the shapes here, mirroring the server's
+   parsers (normalizeNtCourse / normalizeNtItem in lib/nexttopper.mjs). */
+const NT_DIRECT_RELAYS = [
+  (u) => u, // the browser's own residential IP is the first try
+  (u) => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
+];
+
+function ntBrowserClass(title) {
+  const t = String(title || "");
+  if (/cuet/i.test(t)) return "CUET";
+  if (/olympiad|ioqm|nsejs/i.test(t)) return "Olympiad";
+  const m = t.match(/class\s*(6|7|8|9|10|11|12)\b/i) || t.match(/(?<![0-9])(6|7|8|9|10|11|12)(?:th|st|nd|rd)\b/i);
+  return m ? `Class ${m[1]}` : "All classes";
+}
+
+function ntBrowserCourse(raw = {}) {
+  const id = String(raw.id ?? raw.course_id ?? "").trim();
+  if (!id) return null;
+  const title = String(raw.title || raw.name || `Course ${id}`).trim();
+  return {
+    id,
+    title,
+    thumbnail: String(raw.thumbnail || raw.image || "").trim(),
+    class: ntBrowserClass(title),
+    price: String(raw.price ?? raw.course_price ?? "").trim(),
+    parentId: String(raw.parent_course_id ?? raw.parent_id ?? "").trim(),
+  };
+}
+
+function ntBrowserItem(raw = {}) {
+  const d = raw?.data && typeof raw.data === "object" ? raw.data : raw;
+  const id = String(raw.entity_id || raw.id || raw.content_id || raw.item_id || d.id || d.entity_id || d.content_id || d.item_id || "").trim();
+  if (!id) return null;
+  const title = String(raw.title || raw.name || d.test_name || d.title || d.name || "Untitled").trim();
+  const fileType = Number(d.file_type ?? raw.file_type ?? 0);
+  const type = String(raw.type || d.type || "").toLowerCase();
+  const counts = d.content_counts || raw.content_counts || null;
+  const isFolder =
+    type === "folder" || fileType === 3 || type === "3" || Boolean(raw.is_folder || d.is_folder) ||
+    Boolean(counts && (counts.folders !== undefined || counts.video !== undefined || counts.pdf !== undefined || counts.test !== undefined || counts.tests !== undefined));
+  const fileUrl = String(d.file_url || d.url || raw.file_url || "").trim();
+  const clean = fileUrl.split("?")[0].toLowerCase();
+  let kind = "video";
+  if (type === "test" || fileType === 5 || d.test_name || raw.test_name) kind = "test";
+  else if (isFolder) kind = "folder";
+  else if (clean.endsWith(".pdf") || fileType === 1 || type === "notes") kind = "pdf";
+  const countOf = (...keys) => {
+    for (const k of keys) {
+      const v = counts?.[k];
+      if (typeof v === "number") return v;
+      if (v && typeof v === "object") {
+        const t = (v.paid || 0) + (v.free || 0) || v.total || 0;
+        if (t) return t;
+      }
+    }
+    return 0;
+  };
+  return {
+    id,
+    title,
+    kind,
+    thumbnail: String(d.thumbnail || raw.thumbnail || "").trim(),
+    duration: String(d.duration || d.total_time || "").trim(),
+    fileUrl,
+    vdcId: String(d.vdc_id || raw.vdc_id || "").trim(),
+    live: Number(d.live_status) || Number(d.is_live) || 0,
+    counts: counts
+      ? { folders: countOf("folders", "folder"), videos: countOf("video", "videos"), pdfs: countOf("pdf", "pdfs"), tests: countOf("test", "tests") }
+      : null,
+  };
+}
+
+/** Try the direct URLs in the browser; return the first JSON that lands. */
+async function ntDirectFetch(urls) {
+  for (const target of urls || []) {
+    for (const wrap of NT_DIRECT_RELAYS) {
+      try {
+        const res = await fetch(wrap(target), { headers: { Accept: "application/json, */*" }, signal: AbortSignal.timeout(12000) });
+        if (!res.ok) continue;
+        const json = await res.json();
+        if (json && typeof json === "object") return json;
+      } catch {
+        /* next hop */
+      }
+    }
+  }
+  return null;
+}
+
+/** batches_latest.json's {new, old} and all-courses' layout list both land here. */
+function ntBrowserCourseList(json) {
+  if (!json) return [];
+  const data = json.data ?? json;
+  let rows = [];
+  if (Array.isArray(data)) {
+    const layout = data.find((l) => l?.layout_type === "course_list_layout");
+    if (layout && Array.isArray(layout.list)) rows = layout.list;
+    else if (data.length && (data[0]?.title || data[0]?.course_id)) rows = data;
+    else for (const l of data) if (Array.isArray(l?.list) && l.list.length) { rows = l.list; break; }
+  } else if (data && typeof data === "object") {
+    for (const list of Object.values(data)) if (Array.isArray(list) && list.length && (list[0]?.title || list[0]?.id)) { rows = rows.concat(list); }
+    if (!rows.length && Array.isArray(data.list)) rows = data.list;
+  }
+  return rows.map(ntBrowserCourse).filter(Boolean);
+}
+
+/** all-content's data array of leaves/folders. */
+function ntBrowserItemList(json) {
+  const rawItems = json?.data ?? json ?? [];
+  return (Array.isArray(rawItems) ? rawItems : []).map(ntBrowserItem).filter(Boolean);
+}
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -93,7 +210,17 @@ async function loadCatalogue() {
     const d = await api("view=batches");
     if (!d.success || !Array.isArray(d.items) || !d.items.length) throw new Error(d.error || "empty");
     courses = d.items;
-    $("#ntStatTotal").textContent = String(d.total || courses.length);
+    if (d.needsDirect && Array.isArray(d.directUrls) && d.directUrls.length) {
+      // The Worker is behind the Cloudflare challenge — the browser is
+      // not. Fetch the live list here; live rows win by id over the
+      // built-in snapshot, so the grid shows whatever is real right now.
+      const live = ntBrowserCourseList(await ntDirectFetch(d.directUrls));
+      if (live.length) {
+        const seen = new Set(live.map((c) => c.id));
+        courses = [...live, ...courses.filter((c) => !seen.has(c.id))];
+      }
+    }
+    $("#ntStatTotal").textContent = String(courses.length);
     $("#ntStatClasses").textContent = String(new Set(courses.map((c) => c.class)).size);
     renderChips();
     renderGrid();
@@ -161,7 +288,15 @@ async function loadFolder() {
   $("#ntContentStatus").textContent = "Loading…";
   $("#ntContent").innerHTML = Array.from({ length: 6 }, () => `<div class="nt-skel"></div>`).join("");
   try {
-    const d = await api(`view=content&course=${encodeURIComponent(course.id)}&folder=${encodeURIComponent(folder.id)}`);
+    let d = await api(`view=content&course=${encodeURIComponent(course.id)}&folder=${encodeURIComponent(folder.id)}`);
+    if (!d.success && d.needsDirect && Array.isArray(d.directUrls) && d.directUrls.length) {
+      // Same story as the catalogue: the browser can reach the host the
+      // Worker cannot. An empty list from there is the same "empty" the
+      // server would have reported.
+      const live = ntBrowserItemList(await ntDirectFetch(d.directUrls));
+      if (live.length) d = { success: true, total: live.length, items: live };
+      else if (d.status) d = { success: false, empty: true };
+    }
     if (!d.success) {
       folderItems = [];
       $("#ntContent").innerHTML = `<div class="nt-empty">${esc(
