@@ -478,3 +478,38 @@ test("the /nexttopper page browser-direct fallback carries the contract", async 
   assert.match(js, /api\.allorigins\.win\/raw\?url=/, "the browser must also try the public relay");
   assert.match(js, /batches_latest|ntBrowserCourseList/, "the page must normalise the rail JSON shape client-side");
 });
+
+test("the heal view accepts a sane browser report and re-arms the shared catalogue", async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: false, status: 403, headers: { get: () => "text/html" }, text: async () => "Just a moment..." });
+  try {
+    resetNtCache();
+    await call({ view: "batches" }); // arm the snapshot into the memory
+    const report = JSON.stringify([{ id: 271, title: "NEET DRONA PLUS", thumbnail: "https://d.cloudfront.net/d.png" }, { id: "bad id", title: "x" }, { id: 272, title: "" }]);
+    const out = await call({ view: "heal", courses: report });
+    assert.equal(out.body.success, true);
+    assert.equal(out.body.accepted, 1, "only the sane row survives");
+    const again = await call({ view: "batches" });
+    const drona = again.body.items.find((c) => c.id === "271");
+    assert.ok(drona && drona.healed, "the healed row must now serve from the shared memory");
+    assert.equal(again.body.needsDirect, false, "a healed catalogue no longer asks every browser to redo the fetch");
+  } finally {
+    globalThis.fetch = realFetch;
+    resetNtCache();
+  }
+});
+
+test("the heal view refuses junk without poisoning anything", async () => {
+  resetNtCache();
+  const a = await call({ view: "heal", courses: "not json" });
+  assert.equal(a.body.success, false);
+  const b = await call({ view: "heal", courses: JSON.stringify([{ id: "1; drop", title: "<script>" }]) });
+  assert.equal(b.body.success, false);
+});
+
+test("the page reports its live fetch back (self-heal) and survives AbortSignal-less browsers", async () => {
+  const js = await readFile(new URL("../public/assets/nexttopper.js", import.meta.url), "utf8");
+  assert.match(js, /view=heal/, "the page must report its live catalogue to the server");
+  assert.match(js, /AbortSignal\.timeout \?/, "AbortSignal.timeout must be feature-detected");
+  assert.match(js, /corsproxy\.io/, "the browser relay list must carry more than one relay");
+});

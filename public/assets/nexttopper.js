@@ -17,7 +17,19 @@ const api = (qs) => fetch(`/api/nexttopper?${qs}`, { headers: { Accept: "applica
 const NT_DIRECT_RELAYS = [
   (u) => u, // the browser's own residential IP is the first try
   (u) => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
+  (u) => `https://corsproxy.io/?url=${encodeURIComponent(u)}`,
+  (u) => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}`,
 ];
+
+/** AbortSignal.timeout is missing on older browsers — a bare call would
+ * throw and silently kill every direct-fetch attempt. Guard it. */
+function ntTimeoutSignal(ms) {
+  try {
+    return typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 function ntBrowserClass(title) {
   const t = String(title || "");
@@ -89,7 +101,7 @@ async function ntDirectFetch(urls) {
   for (const target of urls || []) {
     for (const wrap of NT_DIRECT_RELAYS) {
       try {
-        const res = await fetch(wrap(target), { headers: { Accept: "application/json, */*" }, signal: AbortSignal.timeout(12000) });
+        const res = await fetch(wrap(target), { headers: { Accept: "application/json, */*" }, signal: ntTimeoutSignal(12000) });
         if (!res.ok) continue;
         const json = await res.json();
         if (json && typeof json === "object") return json;
@@ -218,6 +230,16 @@ async function loadCatalogue() {
       if (live.length) {
         const seen = new Set(live.map((c) => c.id));
         courses = [...live, ...courses.filter((c) => !seen.has(c.id))];
+        // Self-heal: hand the server the live rows we just fetched, so
+        // every OTHER visitor also gets the real list for a while — the
+        // Worker itself cannot reach the host, but this browser just did.
+        fetch("/api/nexttopper?view=heal", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ courses: live.slice(0, 400) }),
+        }).catch(() => {});
+      } else {
+        $("#ntStatus").textContent = `${courses.length} Next Toppers batches · cached list — live refresh nahi ho paya`;
       }
     }
     $("#ntStatTotal").textContent = String(courses.length);
