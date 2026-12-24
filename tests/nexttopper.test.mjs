@@ -12,6 +12,8 @@ import {
   normalizeNtCourse,
   normalizeNtItem,
   ntProxyAllowed,
+  ntGetUrl,
+  NT_RELAYS,
   resetNtCache,
   rewriteNtPlaylist,
   splitNtCourseId,
@@ -80,11 +82,11 @@ test("content leaves are typed the way their own parser types them", () => {
   assert.equal(normalizeNtItem({ name: "no id anywhere" }), null);
 });
 
-test("batches view reads the course_list_layout list through a POST", async () => {
+test("batches view asks direct POST first — the same fields, now also carried as GET params for the relays", async () => {
   const realFetch = globalThis.fetch;
   const calls = [];
-  globalThis.fetch = async (url, opts) => {
-    calls.push({ url, method: opts.method, body: JSON.parse(opts.body) });
+  globalThis.fetch = async (url, opts = {}) => {
+    calls.push({ url: String(url), method: opts.method, body: opts.body ? JSON.parse(opts.body) : null });
     return {
       ok: true,
       status: 200,
@@ -106,9 +108,14 @@ test("batches view reads the course_list_layout list through a POST", async () =
     assert.equal(out.body.success, true);
     assert.ok(out.body.items.some((c) => c.id === "176" || c.title.includes("ABHAY")), "the API course is missing");
     assert.equal(out.body.items.find((c) => c.title.includes("ABHAY"))?.class, "Class 10");
-    assert.equal(calls[0].method, "POST");
-    assert.match(calls[0].url, /\/nexttopper\/api\/all-courses$/);
-    assert.equal(calls[0].body.limit, "100");
+    const apiCall = calls.find((c) => c.url.includes("/nexttopper/api/all-courses"));
+    assert.ok(apiCall, "the all-courses hop never happened");
+    assert.equal(apiCall.method, "POST", "the direct POST stays the first hop");
+    assert.match(apiCall.url, /\/nexttopper\/api\/all-courses$/);
+    assert.equal(apiCall.body.limit, "100");
+    // The GET form (what the relays ride) must carry the same fields as query params.
+    const got = ntGetUrl("https://apps.nexthope.sbs", "all-courses", { view_type: "1", limit: "100" });
+    assert.match(got, /\/nexttopper\/api\/all-courses\?view_type=1&limit=100$/);
   } finally {
     globalThis.fetch = realFetch;
     resetNtCache();
@@ -189,9 +196,9 @@ test("content view reports a truly empty folder as empty, not an error to retry"
 
 test("content view maps an upstream 404 (announced, unfilled batch) to empty", async () => {
   const realFetch = globalThis.fetch;
-  let calls = 0;
-  globalThis.fetch = async () => {
-    calls++;
+  const urls = [];
+  globalThis.fetch = async (url) => {
+    urls.push(String(url));
     return {
       ok: false,
       status: 404,
@@ -204,7 +211,8 @@ test("content view maps an upstream 404 (announced, unfilled batch) to empty", a
     const out = await call({ view: "content", course: "264", folder: "0" });
     assert.equal(out.body.success, false);
     assert.equal(out.body.empty, true, "a 404 from all-content is an unfilled batch, not an outage");
-    assert.equal(calls, 1, "a definitive 404 must not fall through to the legacy bases");
+    assert.equal(urls.length, 1, "a definitive direct 404 is one hop — no legacy bases, no relay tour");
+    assert.match(urls[0], /apps\.nexthope\.sbs\/nexttopper\/api\/all-content$/);
   } finally {
     globalThis.fetch = realFetch;
     resetNtCache();
@@ -220,12 +228,12 @@ test("play view sorts hls / mp4 / youtube / vdc honestly", async () => {
   // A vdc leaf resolves through GET /api/vc?<id> to a plain HLS file.
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (url) => {
-    assert.match(String(url), /\/nexttopper\/api\/vc\?4812015_0_1$/);
+    assert.match(String(url), /apps\.nexthope\.sbs\/nexttopper\/api\/vc\?4812015_0_1$/, "the vdc resolver asks the direct host first");
     return {
       ok: true,
       status: 200,
       headers: { get: () => "application/json" },
-      json: async () => ({ success: true, data: { data: { link: { file_url: "https://dbil.cloudfront.net/v/4812015/x.m3u8", token: "" } } } }),
+      text: async () => JSON.stringify({ success: true, data: { data: { link: { file_url: "https://dbil.cloudfront.net/v/4812015/x.m3u8", token: "" } } } }),
     };
   };
   try {
@@ -300,4 +308,126 @@ test("the Nexthope stack moved to apps.nexthope.sbs — the old host redirects e
 test("the Allen stack moved with it — allenBase() defaults to the same live host", async () => {
   const src = await readFile(new URL("../lib/allen.mjs", import.meta.url), "utf8");
   assert.match(src, /ALLEN_API_BASE \|\| "https:\/\/apps\.nexthope\.sbs"/, "allenBase() must default to the live host");
+});
+
+test("when the zone 530s every direct hop, the catalogue rides the GET relays — the live December 2026 path", async () => {
+  const realFetch = globalThis.fetch;
+  const urls = [];
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    urls.push(u);
+    if (/apps\.nexthope\.sbs\/nexttopper\/api\//.test(u))
+      return { ok: false, status: 530, headers: { get: () => "text/plain" }, text: async () => "error code: 1033" };
+    if (u.includes("api.allorigins.win/raw?url="))
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => "application/json" },
+        text: async () =>
+          JSON.stringify({
+            data: [{ layout_type: "course_list_layout", list: [{ id: 271, title: "NEET DRONA PLUS", thumbnail: "https://d.cloudfront.net/d.png" }] }],
+          }),
+      };
+    // the rail files also 530 direct; the first relay answers for them too
+    if (/batches_(latest)?\.json/.test(decodeURIComponent(u)) || /batches\.json/.test(u))
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => "application/json" },
+        text: async () => JSON.stringify({ new: [{ id: 271, title: "NEET DRONA PLUS" }], old: [] }),
+      };
+    return { ok: false, status: 0, headers: { get: () => "" }, text: async () => "" };
+  };
+  try {
+    resetNtCache();
+    const out = await call({ view: "batches" });
+    assert.equal(out.body.success, true);
+    const drona = out.body.items.find((c) => c.id === "271");
+    assert.ok(drona, "the relay-carried course 271 is missing");
+    assert.equal(drona.title, "NEET DRONA PLUS");
+    // direct was tried first, the relay was asked with the GET-param form
+    assert.ok(urls.some((u) => /apps\.nexthope\.sbs\/nexttopper\/api\/all-courses$/.test(u)), "the direct POST was never tried");
+    assert.ok(urls.some((u) => u.startsWith("https://api.allorigins.win/raw?url=")), "the allorigins relay was never tried");
+  } finally {
+    globalThis.fetch = realFetch;
+    resetNtCache();
+  }
+});
+
+test("the relay templates carry the API url encoded once, GET params intact", () => {
+  const target = ntGetUrl("https://apps.nexthope.sbs", "all-content", { course_id: "264", folder_id: "0", page: "1" });
+  assert.match(target, /\?course_id=264&folder_id=0&page=1$/);
+  for (const relay of NT_RELAYS) {
+    const out = relay(target);
+    const inner = decodeURIComponent(out.split("=").slice(1).join("="));
+    assert.equal(inner, target, `relay must carry the exact API url: ${out}`);
+  }
+});
+
+test("a redirect-stub page from the dead mirror host is not mistaken for the real file", async () => {
+  const realFetch = globalThis.fetch;
+  const urls = [];
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    urls.push(u);
+    if (u.startsWith("https://streamhope.cc.cd"))
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => "text/html" },
+        url: u,
+        text: async () => '<html><head><title>NextHope</title></head><body><script>window.location.replace("https://apps.nexthope.sbs/");</script></body></html>',
+      };
+    if (u.includes("api.allorigins.win"))
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => "application/json" },
+        url: u,
+        text: async () => JSON.stringify({ new: [{ id: 264, title: "10TH ABHAY BATCH 2027" }], old: [] }),
+      };
+    return { ok: false, status: 0, headers: { get: () => "" }, url: u, text: async () => "" };
+  };
+  try {
+    resetNtCache();
+    const out = await call({ view: "batches" });
+    assert.equal(out.body.success, true);
+    const found = out.body.items.find((c) => c.id === "264" && !c.rail);
+    assert.ok(found, "the relay-fetched rail (not the built-in snapshot) must supply course 264");
+    assert.ok(urls.some((u) => u.startsWith("https://api.allorigins.win/raw?url=")), "the stub must fall through to the relays");
+  } finally {
+    globalThis.fetch = realFetch;
+    resetNtCache();
+  }
+});
+
+test("when the first relay also fails, the second one (codetabs) carries the catalogue", async () => {
+  const realFetch = globalThis.fetch;
+  const urls = [];
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    urls.push(u);
+    if (u.startsWith("https://api.codetabs.com/v1/proxy?quest="))
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => "application/json" },
+        text: async () =>
+          JSON.stringify({
+            data: [{ layout_type: "course_list_layout", list: [{ id: 270, title: "JEE DRONA PLUS", thumbnail: "https://d.cloudfront.net/j.png" }] }],
+          }),
+      };
+    return { ok: false, status: 530, headers: { get: () => "text/plain" }, text: async () => "error code: 1033" };
+  };
+  try {
+    resetNtCache();
+    const out = await call({ view: "batches" });
+    assert.equal(out.body.success, true);
+    const jee = out.body.items.find((c) => c.id === "270");
+    assert.ok(jee, "the codetabs-carried course 270 is missing");
+    assert.ok(urls.some((u) => u.startsWith("https://api.allorigins.win/raw?url=")), "the first relay must be tried before the second");
+  } finally {
+    globalThis.fetch = realFetch;
+    resetNtCache();
+  }
 });
