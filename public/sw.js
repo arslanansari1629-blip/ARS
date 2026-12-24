@@ -143,6 +143,14 @@ const isMedia = (url) =>
 const isFile = (url) =>
   isDocRelay(url) || (/\.(pdf|png|jpe?g|webp|svg|woff2?)$/i.test(url.pathname) && !url.pathname.startsWith("/assets/"));
 const isShellAsset = (url) => url.pathname.startsWith("/assets/");
+/* The Next Toppers page's own module + styles are the one shell asset
+   pair that must NEVER be served stale: the catalogue's whole recovery
+   (browser-direct fetch, relay chain, honest errors) lives in
+   nexttopper.js, and a cached old copy of it is exactly the "batches
+   are not loading" that a deploy is supposed to have fixed. These two
+   are network-first with a cache fallback — an extra round trip on a
+   10 KB file is nothing next to a student staring at an empty grid. */
+const isFreshAsset = (url) => url.pathname === "/assets/nexttopper.js" || url.pathname === "/assets/nexttopper.css";
 const isDocument = (request) => request.mode === "navigate" || request.destination === "document";
 
 /* --------------------------------- helpers ------------------------------- */
@@ -224,6 +232,28 @@ self.addEventListener("fetch", (event) => {
             status: 503,
             headers: { "content-type": "text/plain; charset=utf-8" },
           });
+        }
+      })()
+    );
+    return;
+  }
+
+  /* The Next Toppers module/styles: network-first (see isFreshAsset). */
+  if (isFreshAsset(url)) {
+    event.respondWith(
+      (async () => {
+        const cache = await caches.open(SHELL_CACHE);
+        try {
+          const fresh = await fetch(request, { cache: "no-cache" });
+          if (fresh && fresh.ok) {
+            await cache.put(request, fresh.clone()).catch(() => {});
+            return fresh;
+          }
+          const hit = await cache.match(request);
+          return hit || fresh || Response.error();
+        } catch {
+          const hit = await cache.match(request);
+          return hit || Response.error();
         }
       })()
     );

@@ -5,7 +5,25 @@
    it is), and a video can be VdoCipher-sealed (say that too). */
 
 const $ = (s) => document.querySelector(s);
-const api = (qs) => fetch(`/api/nexttopper?${qs}`, { headers: { Accept: "application/json" } }).then((r) => r.json());
+const api = async (qs) => {
+  // Robust against a non-JSON answer (a maintenance wall, an HTML error
+  // page, a dropped connection): every one of those used to throw here
+  // and dump the whole catalogue into the catch's "load nahi hua" even
+  // though the server itself was fine.
+  try {
+    const res = await fetch(`/api/nexttopper?${qs}`, { headers: { Accept: "application/json" }, signal: ntTimeoutSignal(25000) });
+    const text = await res.text();
+    try {
+      const json = JSON.parse(text);
+      if (json && typeof json === "object") return json;
+    } catch {
+      /* fall through */
+    }
+    return { success: false, error: `Server ne ghalat jawab diya (${res.status})` };
+  } catch (err) {
+    return { success: false, error: String(err?.message || err).slice(0, 120) };
+  }
+};
 
 /* ---- browser-direct fallback -------------------------------------
    The Nexthope host sits behind a Cloudflare managed challenge that
@@ -216,12 +234,44 @@ function renderGrid() {
   );
 }
 
+const CAT_CACHE_KEY = "arsvibe.nt.catalogue.v1";
+function rememberCatalogue(list) {
+  try {
+    localStorage.setItem(CAT_CACHE_KEY, JSON.stringify({ at: Date.now(), items: list.slice(0, 400) }));
+  } catch {
+    /* storage full or unavailable — the catalogue still loads */
+  }
+}
+function recallCatalogue() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(CAT_CACHE_KEY) || "null");
+    if (raw && Array.isArray(raw.items) && raw.items.length) return raw.items;
+  } catch {
+    /* unreadable — ignore */
+  }
+  return [];
+}
+
 async function loadCatalogue() {
-  $("#ntGrid").innerHTML = Array.from({ length: 8 }, () => `<div class="nt-skel"></div>`).join("");
+  // Instant paint: the last list this browser saw goes up immediately, so
+  // the grid is never blank while the network answers. A fresh answer
+  // replaces it; if the network fails entirely, the remembered list stays.
+  const remembered = recallCatalogue();
+  if (remembered.length) {
+    courses = remembered;
+    $("#ntStatTotal").textContent = String(courses.length);
+    $("#ntStatClasses").textContent = String(new Set(courses.map((c) => c.class)).size);
+    renderChips();
+    renderGrid();
+  } else {
+    $("#ntGrid").innerHTML = Array.from({ length: 8 }, () => `<div class="nt-skel"></div>`).join("");
+  }
   try {
     const d = await api("view=batches");
     if (!d.success || !Array.isArray(d.items) || !d.items.length) throw new Error(d.error || "empty");
     courses = d.items;
+    rememberCatalogue(courses);
+    $("#ntStatTotal").textContent = String(courses.length);
     if (d.needsDirect && Array.isArray(d.directUrls) && d.directUrls.length) {
       // The Worker is behind the Cloudflare challenge — the browser is
       // not. Fetch the live list here; live rows win by id over the
@@ -230,14 +280,15 @@ async function loadCatalogue() {
       if (live.length) {
         const seen = new Set(live.map((c) => c.id));
         courses = [...live, ...courses.filter((c) => !seen.has(c.id))];
+        rememberCatalogue(courses);
         // Self-heal: hand the server the live rows we just fetched, so
         // every OTHER visitor also gets the real list for a while — the
         // Worker itself cannot reach the host, but this browser just did.
-        fetch("/api/nexttopper?view=heal", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ courses: live.slice(0, 400) }),
-        }).catch(() => {});
+        // GET, not POST: the route only accepts GET (405 otherwise), and
+        // the query string carries the same JSON just fine for a few
+        // hundred small rows.
+        const payload = encodeURIComponent(JSON.stringify(live.slice(0, 200)));
+        if (payload.length < 6000) fetch(`/api/nexttopper?view=heal&courses=${payload}`).catch(() => {});
       } else {
         $("#ntStatus").textContent = `${courses.length} Next Toppers batches · cached list — live refresh nahi ho paya`;
       }
@@ -246,9 +297,22 @@ async function loadCatalogue() {
     $("#ntStatClasses").textContent = String(new Set(courses.map((c) => c.class)).size);
     renderChips();
     renderGrid();
-  } catch {
-    $("#ntStatus").textContent = "Next Toppers catalogue abhi answer nahi kar raha — thodi der mein phir try karo.";
-    $("#ntGrid").innerHTML = `<div class="nt-empty">Catalogue load nahi hua.<br/>Connection check karke page refresh karo.</div>`;
+  } catch (err) {
+    const why = String(err?.message || err || "").slice(0, 120);
+    if (courses.length) {
+      // The remembered list is already on screen — keep it, say so, retry quietly.
+      $("#ntStatus").textContent = `${courses.length} batches (saved list) · refresh nahi hua: ${why || "connection"}`;
+      return;
+    }
+    $("#ntStatus").textContent = `Catalogue load nahi hua — ${why || "connection check karo"}.`;
+    $("#ntGrid").innerHTML = `<div class="nt-empty">Catalogue load nahi hua.<br/>Connection check karke dobara try karo.</div>`;
+    const retry = document.createElement("button");
+    retry.className = "nt-chip";
+    retry.type = "button";
+    retry.textContent = "↻ Dobara try karo";
+    retry.style.margin = "12px auto 0";
+    retry.addEventListener("click", () => loadCatalogue());
+    $("#ntGrid").appendChild(retry);
   }
 }
 

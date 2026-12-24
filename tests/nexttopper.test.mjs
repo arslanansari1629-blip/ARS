@@ -513,3 +513,18 @@ test("the page reports its live fetch back (self-heal) and survives AbortSignal-
   assert.match(js, /AbortSignal\.timeout \?/, "AbortSignal.timeout must be feature-detected");
   assert.match(js, /corsproxy\.io/, "the browser relay list must carry more than one relay");
 });
+
+test("the SW serves the Next Toppers module network-first — a stale cached copy IS the bug", async () => {
+  const sw = await readFile(new URL("../public/sw.js", import.meta.url), "utf8");
+  assert.match(sw, /isFreshAsset/, "the sw must name the fresh-asset pair");
+  assert.ok(sw.includes("nexttopper.js") && sw.includes("nexttopper.css"), "nexttopper.js/.css must be the network-first assets");
+  assert.match(sw, /const VERSION = "arsvibe-v10[2-9]"/, "the SW version must be bumped");
+});
+
+test("the page paints its remembered catalogue instantly and keeps it when the network fails", async () => {
+  const js = await readFile(new URL("../public/assets/nexttopper.js", import.meta.url), "utf8");
+  assert.ok(js.includes("arsvibe.nt.catalogue.v1"), "the page must remember the catalogue");
+  assert.ok(js.includes("rememberCatalogue(courses)"), "a fresh answer must be remembered");
+  assert.ok(js.includes("saved list"), "a failed refresh must keep the remembered grid on screen");
+  assert.match(js, /Dobara try karo/, "a hard failure must offer a retry button");
+});
