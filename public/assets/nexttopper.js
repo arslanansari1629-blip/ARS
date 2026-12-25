@@ -220,6 +220,27 @@ function ntBrowserItemList(json) {
   const seen = new Set();
   return items.filter((it) => (seen.has(it.id) ? false : (seen.add(it.id), true)));
 }
+/** Cached trees and some upstream responses predate normalized ids/kinds.
+ * Keep the explicit normalized fields, while also accepting raw rows, so a
+ * saved folder card always remains a folder card and its id is a string. */
+function normalizeViewItem(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const normalized = ntBrowserItem(raw);
+  if (!normalized) return null;
+  return {
+    ...raw,
+    ...normalized,
+    id: String(normalized.id),
+    kind: raw.kind || normalized.kind,
+    counts: raw.counts || normalized.counts,
+    downloadUrl: normalized.downloadUrl || String(raw.downloadUrl || ""),
+  };
+}
+
+function normalizeViewItems(items) {
+  return (Array.isArray(items) ? items : []).map(normalizeViewItem).filter(Boolean);
+}
+
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -234,6 +255,7 @@ let savedOnly = false;
 let course = null; // current course record
 let folderPath = [{ id: "0", name: "Root" }];
 let folderItems = [];
+let folderRequestSerial = 0;
 let hls = null;
 
 /* ---------------- catalogue ---------------- */
@@ -412,6 +434,7 @@ async function loadCatalogue() {
 /* ---------------- course / folder tree ---------------- */
 
 function show(section) {
+  if (section === "#ntCatalogue") folderRequestSerial++;
   for (const id of ["#ntCatalogue", "#ntCourse", "#ntWatch"]) $(id).hidden = id !== section;
 }
 
@@ -461,44 +484,65 @@ function itemHtml(item) {
   </article>`;
 }
 
-async function loadFolder() {
-  renderCrumbs();
-  const folder = folderPath[folderPath.length - 1];
-  // Instant paint: the tree this browser saw last time goes up immediately.
-  const remembered = recallTree(course.id, folder.id);
-  if (remembered.length) {
-    folderItems = remembered;
-    $("#ntContentStatus").textContent = `${remembered.length} item${remembered.length === 1 ? "" : "s"} · saved`;
-    $("#ntContent").innerHTML = folderItems.map(itemHtml).join("");
-    $("#ntContent").querySelectorAll("[data-item]").forEach((el) => {
-      const item = folderItems.find((x) => x.id === el.dataset.item);
-      const act = () => item && openItem(item);
-      el.addEventListener("click", act);
-      el.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") act();
-      });
+function renderFolderItems(items) {
+  folderItems = normalizeViewItems(items);
+  const content = $("#ntContent");
+  content.innerHTML = folderItems.map(itemHtml).join("");
+  content.querySelectorAll("[data-item]").forEach((el) => {
+    // dataset is always a string; older cached rows could have numeric ids.
+    const item = folderItems.find((x) => String(x.id) === el.dataset.item);
+    const act = () => item && openItem(item);
+    el.addEventListener("click", act);
+    el.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") act();
     });
+  });
+}
+
+async function loadFolder() {
+  if (!course) return;
+  const serial = ++folderRequestSerial;
+  const courseId = String(course.id);
+  const folder = folderPath[folderPath.length - 1];
+  if (!folder) return;
+  // A slow response for Root/Maths must never paint over Science (or a
+  // newer folder the reader opened meanwhile). Every await checks this.
+  const isCurrent = () =>
+    serial === folderRequestSerial &&
+    String(course?.id ?? "") === courseId &&
+    String(folderPath[folderPath.length - 1]?.id ?? "") === String(folder.id);
+
+  renderCrumbs();
+  // Instant paint: the tree this browser saw last time goes up immediately.
+  const remembered = normalizeViewItems(recallTree(courseId, folder.id));
+  if (remembered.length) {
+    renderFolderItems(remembered);
+    $("#ntContentStatus").textContent = `${remembered.length} item${remembered.length === 1 ? "" : "s"} · saved`;
   } else {
+    folderItems = [];
     $("#ntContentStatus").textContent = "Loading…";
     $("#ntContent").innerHTML = Array.from({ length: 6 }, () => `<div class="nt-skel"></div>`).join("");
   }
   try {
-    let d = await api(`view=content&course=${encodeURIComponent(course.id)}&folder=${encodeURIComponent(folder.id)}`);
+    let d = await api(`view=content&course=${encodeURIComponent(courseId)}&folder=${encodeURIComponent(folder.id)}`);
+    if (!isCurrent()) return;
     if (!d.success && !d.empty) {
       // The browser can reach the host the Worker cannot — and unlike the
       // Worker, it can POST too (their app posts this call). Whether or
       // not the server said needsDirect, try the exact call shapes the
       // upstream's own app uses, GET form and POST form, direct and
       // through the relays, in turn.
-      const params = { course_id: String(course.id), folder_id: String(folder.id), parent_course_id: "0", page: "1", limit: "200", is_free: "0" };
+      const params = { course_id: courseId, folder_id: String(folder.id), parent_course_id: "0", page: "1", limit: "200", is_free: "0" };
       const getUrl = `https://apps.nexthope.sbs/nexttopper/api/all-content?${new URLSearchParams(params)}`;
       const postSpec = { url: "https://apps.nexthope.sbs/nexttopper/api/all-content", body: params };
       const urls = d.needsDirect && Array.isArray(d.directUrls) && d.directUrls.length ? d.directUrls : [getUrl];
       const posts = d.needsDirect && Array.isArray(d.directPosts) && d.directPosts.length ? d.directPosts : [postSpec];
-      const live = ntBrowserItemList(await ntDirectFetch(urls, posts));
+      const liveJson = await ntDirectFetch(urls, posts);
+      if (!isCurrent()) return;
+      const live = normalizeViewItems(ntBrowserItemList(liveJson));
       if (live.length) {
         d = { success: true, total: live.length, items: live };
-        rememberTree(course.id, folder.id, live);
+        rememberTree(courseId, folder.id, live);
       } else if (d.needsDirect || d.status) {
         // The upstream answered nothing to any path — if it answered a
         // definitive 404/empty before, keep that honest "empty"; else
@@ -507,6 +551,7 @@ async function loadFolder() {
         else d = { success: false, error: d.error || "Upstream ne koi jawab nahi diya" };
       }
     }
+    if (!isCurrent()) return;
     if (!d.success) {
       folderItems = [];
       $("#ntContent").innerHTML = `<div class="nt-empty">${esc(
@@ -526,19 +571,12 @@ async function loadFolder() {
       }
       return;
     }
-    folderItems = d.items;
-    rememberTree(course.id, folder.id, d.items);
-    $("#ntContentStatus").textContent = `${d.total} item${d.total === 1 ? "" : "s"}`;
-    $("#ntContent").innerHTML = folderItems.map(itemHtml).join("");
-    $("#ntContent").querySelectorAll("[data-item]").forEach((el) => {
-      const item = folderItems.find((x) => x.id === el.dataset.item);
-      const act = () => item && openItem(item);
-      el.addEventListener("click", act);
-      el.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") act();
-      });
-    });
+    const items = normalizeViewItems(d.items);
+    renderFolderItems(items);
+    rememberTree(courseId, folder.id, folderItems);
+    $("#ntContentStatus").textContent = `${folderItems.length} item${folderItems.length === 1 ? "" : "s"}`;
   } catch (err) {
+    if (!isCurrent()) return;
     const why = String(err?.message || err || "").slice(0, 120);
     if (folderItems.length) {
       $("#ntContentStatus").textContent = `${folderItems.length} item${folderItems.length === 1 ? "" : "s"} · saved list — refresh nahi hua: ${why || "connection"}`;
@@ -651,6 +689,7 @@ function ntBrowserDeepFind(node, depth = 0) {
 }
 
 async function openItem(item) {
+  if (!item) return;
   if (item.kind === "folder") {
     folderPath = [...folderPath, { id: item.id, name: item.title }];
     loadFolder();
