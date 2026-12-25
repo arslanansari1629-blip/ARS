@@ -589,3 +589,28 @@ test("the /ntdiag page carries the one-click upstream diagnosis contract", async
   assert.ok(js.includes("all-content"), "the folder-tree call must be tested, GET and POST");
   assert.ok(js.includes("4960144_0_9128977881785673"), "the known-good lecture must be the playback probe");
 });
+
+test("the content parser reads camelCase ids (contentId/folderId) and finds nested arrays", async () => {
+  // camelCase row — the shape the user's own play URL proves the API uses
+  const camel = normalizeNtItem({ contentId: "37217", title: "Human Eye and Colourful World | L2", vdcId: "4960144_0_9128977881785673", thumbnail: "https://d.cloudfront.net/x.png", fileType: 2 });
+  assert.ok(camel, "a camelCase content row must normalise");
+  assert.equal(camel.id, "37217");
+  assert.equal(camel.vdcId, "4960144_0_9128977881785673");
+  assert.equal(camel.kind, "video");
+  // a folder row typed in camelCase
+  const folder = normalizeNtItem({ folderId: "23538", folderName: "Physics", type: "folder" });
+  assert.ok(folder && folder.kind === "folder" && folder.id === "23538");
+  // a test row
+  const tst = normalizeNtItem({ id: "9", testName: "Weekly Test 1", type: "test" });
+  assert.ok(tst && tst.kind === "test");
+  // nested data wrapper with camelCase inside
+  const nested = normalizeNtItem({ data: { contentId: "55", title: "Nested leaf", fileType: 3 } });
+  assert.ok(nested && nested.id === "55" && nested.kind === "folder");
+});
+
+test("the browser page's content parser carries the same camelCase + nested-array contract", async () => {
+  const js = await readFile(new URL("../public/assets/nexttopper.js", import.meta.url), "utf8");
+  assert.ok(js.includes("contentId") || js.includes("content_id"), "the parser must read camelCase ids");
+  assert.ok(js.includes("ntCollectRows"), "the list extractor must walk nested containers for row arrays");
+  assert.ok(js.includes("folder_id"), "folder ids must be readable too");
+});

@@ -125,6 +125,37 @@ async function runAll() {
   row("Ho gaya", "Sab results upar hain — agar kuch laal hai to wahi problem hai.", true);
 }
 
+/** Raw shape viewer: prints the upstream's EXACT response so the parser
+ * gap can be seen with human eyes instead of guessed at. */
+async function runRaw() {
+  out.innerHTML = "";
+  const get = `${HOST}/nexttopper/api/all-content?course_id=264&folder_id=0&parent_course_id=0&page=1&limit=50&is_free=0`;
+  const body = { course_id: "264", folder_id: "0", parent_course_id: "0", page: "1", limit: "50", is_free: "0" };
+  for (const [label, url, method] of [["GET", get, "GET"], ["POST", `${HOST}/nexttopper/api/all-content`, "POST"]]) {
+    for (const [name, wrap] of RELAYS) {
+      try {
+        const opts = { headers: { Accept: "application/json, */*" }, signal: abort(12000) };
+        if (method === "POST") { opts.method = "POST"; opts.headers = { "Content-Type": "application/json", Accept: "application/json, */*" }; opts.body = JSON.stringify(body); }
+        const res = await fetch(wrap(url), opts);
+        const text = await res.text();
+        const isChallenge = /Just a moment|cf_chl|challenge-platform/i.test(text);
+        row(`RAW ${label} → ${name}`, `HTTP ${res.status} · ${isChallenge ? "CHALLENGE" : "body neeche"} · ${text.length} bytes`, res.ok && !isChallenge);
+        if (res.ok && !isChallenge) {
+          const pre = document.createElement("pre");
+          pre.style.cssText = "white-space:pre-wrap;font-size:11px;max-height:400px;overflow:auto;background:var(--card-2);padding:10px;border-radius:10px;border:1px solid var(--rule)";
+          pre.textContent = text.slice(0, 6000);
+          out.appendChild(pre);
+          return;
+        }
+      } catch (err) {
+        row(`RAW ${label} → ${name}`, `error: ${String(err?.message || err).slice(0, 140)}`, false);
+      }
+    }
+  }
+  row("RAW", "Kisi bhi hop se JSON nahi mila — upar rows me reason hai.", false);
+}
+
+document.getElementById("runRaw")?.addEventListener("click", runRaw);
 document.getElementById("runAll").addEventListener("click", runAll);
 document.getElementById("runTree").addEventListener("click", () => { out.innerHTML = ""; runTree(); });
 document.getElementById("runPlay").addEventListener("click", () => { out.innerHTML = ""; runPlay(); });

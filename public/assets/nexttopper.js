@@ -71,18 +71,35 @@ function ntBrowserCourse(raw = {}) {
   };
 }
 
+/** First present key, snake_case OR camelCase, on the row or its nested `data`. */
+function ntField(row, nested, ...names) {
+  for (const n of names) {
+    const camel = n.replace(/_([a-z])/g, (m, c) => c.toUpperCase());
+    for (const src of [row, nested]) {
+      if (!src || typeof src !== "object") continue;
+      const v = src[n] ?? src[camel];
+      if (v !== undefined && v !== null && String(v).trim() !== "") return v;
+    }
+  }
+  return "";
+}
+
 function ntBrowserItem(raw = {}) {
   const d = raw?.data && typeof raw.data === "object" ? raw.data : raw;
-  const id = String(raw.entity_id || raw.id || raw.content_id || raw.item_id || d.id || d.entity_id || d.content_id || d.item_id || "").trim();
+  const id = String(
+    ntField(raw, d, "entity_id", "id", "content_id", "item_id", "folder_id", "test_id", "video_id", "chapter_id")
+  ).trim();
   if (!id) return null;
-  const title = String(raw.title || raw.name || d.test_name || d.title || d.name || "Untitled").trim();
-  const fileType = Number(d.file_type ?? raw.file_type ?? 0);
-  const type = String(raw.type || d.type || "").toLowerCase();
-  const counts = d.content_counts || raw.content_counts || null;
+  const title = String(ntField(raw, d, "title", "name", "test_name", "content_title", "folder_name", "chapter_name") || "Untitled").trim();
+  const fileType = Number(ntField(raw, d, "file_type", "fileType") || 0);
+  const type = String(ntField(raw, d, "type", "item_type", "content_type") || "").toLowerCase();
+  const counts = d.content_counts || raw.content_counts || d.contentCounts || raw.contentCounts || null;
   const isFolder =
-    type === "folder" || fileType === 3 || type === "3" || Boolean(raw.is_folder || d.is_folder) ||
+    type === "folder" || fileType === 3 || type === "3" || type === "directory" ||
+    Boolean(raw.is_folder || d.is_folder || raw.isFolder || d.isFolder) ||
+    String(raw.folder_type || d.folder_type || "").toLowerCase() === "folder" ||
     Boolean(counts && (counts.folders !== undefined || counts.video !== undefined || counts.pdf !== undefined || counts.test !== undefined || counts.tests !== undefined));
-  const fileUrl = String(d.file_url || d.url || raw.file_url || "").trim();
+  const fileUrl = String(ntField(raw, d, "file_url", "url", "video_url", "document_url", "pdf_url") || "").trim();
   const clean = fileUrl.split("?")[0].toLowerCase();
   let kind = "video";
   if (type === "test" || fileType === 5 || d.test_name || raw.test_name) kind = "test";
@@ -103,11 +120,11 @@ function ntBrowserItem(raw = {}) {
     id,
     title,
     kind,
-    thumbnail: String(d.thumbnail || raw.thumbnail || "").trim(),
-    duration: String(d.duration || d.total_time || "").trim(),
+    thumbnail: String(ntField(raw, d, "thumbnail", "image", "thumb") || "").trim(),
+    duration: String(ntField(raw, d, "duration", "total_time", "video_duration", "length") || "").trim(),
     fileUrl,
-    vdcId: String(d.vdc_id || raw.vdc_id || "").trim(),
-    live: Number(d.live_status) || Number(d.is_live) || 0,
+    vdcId: String(ntField(raw, d, "vdc_id", "vdcId", "video_id", "vdo_cipher_id") || "").trim(),
+    live: Number(ntField(raw, d, "live_status", "is_live", "isLive") || 0) || 0,
     counts: counts
       ? { folders: countOf("folders", "folder"), videos: countOf("video", "videos"), pdfs: countOf("pdf", "pdfs"), tests: countOf("test", "tests") }
       : null,
@@ -159,10 +176,36 @@ function ntBrowserCourseList(json) {
   return rows.map(ntBrowserCourse).filter(Boolean);
 }
 
-/** all-content's data array of leaves/folders. */
+/** all-content's data array of leaves/folders. The upstream wraps it
+ * differently across deployments — `data: [...]`, `data: {list: [...]}`,
+ * `data: {content: [...]}`, `response: [...]`, `folders + contents`
+ * pairs, and so on. Walk the JSON for the first array whose elements
+ * look like content rows, and fall back to merging every such array. */
+function ntCollectRows(node, depth = 0, out = []) {
+  if (!node || depth > 4) return out;
+  if (Array.isArray(node)) {
+    if (node.length && typeof node[0] === "object" && node[0] !== null) out.push(...node);
+    else if (!node.length) { /* an empty array carries nothing */ }
+    return out;
+  }
+  if (typeof node === "object") {
+    for (const v of Object.values(node)) ntCollectRows(v, depth + 1, out);
+  }
+  return out;
+}
+
 function ntBrowserItemList(json) {
-  const rawItems = json?.data ?? json ?? [];
-  return (Array.isArray(rawItems) ? rawItems : []).map(ntBrowserItem).filter(Boolean);
+  if (!json) return [];
+  const direct = json?.data ?? json?.response ?? json?.result ?? json;
+  let rows = [];
+  if (Array.isArray(direct)) rows = direct;
+  else rows = ntCollectRows(direct);
+  // If the walk found nothing at all, try the whole document once.
+  if (!rows.length) rows = ntCollectRows(json);
+  const items = rows.map(ntBrowserItem).filter(Boolean);
+  // De-duplicate by id — a merged folders+contents pair can repeat a row.
+  const seen = new Set();
+  return items.filter((it) => (seen.has(it.id) ? false : (seen.add(it.id), true)));
 }
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
