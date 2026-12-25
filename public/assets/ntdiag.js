@@ -283,8 +283,11 @@ async function runSFDecode() {
 
   // The harness is written as a plain string, so nothing inside it is
   // scanned as our own code and nothing runs with our origin's powers.
+  // Embed the source as JSON instead of waiting for a second postMessage:
+  // some headless readers do not fire an iframe's load event reliably.
+  const embedded = JSON.stringify(code).replace(/</g, "\\u003c");
   const harness =
-    "<scr" + "ipt>onmessage=function(e){var code=e.data&&e.data.code;if(!code)return;" +
+    "<scr" + "ipt>var code=" + embedded + ";" +
     "var send=function(p){parent.postMessage(Object.assign({sfdecode:1},p),'*');};" +
     "try{var t=(new Function(code+';return typeof uEFab!==\'undefined\'?uEFab:null;'))();" +
     "if(!t){send({error:'uEFab nahi mila'});return;}" +
@@ -292,7 +295,7 @@ async function runSFDecode() {
     "var seen={},n=0;for(var a=0;a<names.length;a++){for(var i=0;i<900;i++){var v;try{v=t[names[a]](i);}catch(x){break;}" +
     "if(typeof v!=='string'||!v)continue;if(!seen[v]){seen[v]=1;n++;}}if(n>5000)break;}" +
     "send({methods:names.slice(0,20),strings:Object.keys(seen)});" +
-    "}catch(err){send({error:String(err&&err.message||err)});}};</scr" + "ipt>";
+    "}catch(err){send({error:String(err&&err.message||err)});};</scr" + "ipt>";
 
   const done = await new Promise((resolve) => {
     const timer = setTimeout(() => resolve({ error: "sandbox ne 20s me jawab nahi diya" }), 20000);
@@ -304,7 +307,6 @@ async function runSFDecode() {
     };
     addEventListener("message", onMsg);
     frame.srcdoc = harness;
-    frame.onload = () => frame.contentWindow?.postMessage({ code }, "*");
   });
   host.remove();
 
