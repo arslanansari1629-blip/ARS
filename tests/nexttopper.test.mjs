@@ -15,6 +15,7 @@ import {
   ntGetUrl,
   NT_RELAYS,
   resetNtCache,
+  ntExportCourse,
   rewriteNtPlaylist,
   splitNtCourseId,
 } from "../lib/nexttopper.mjs";
@@ -690,7 +691,7 @@ test("the alternate playback resolver returns the public HLS link", async () => 
   }
 });
 
-test("locked alternate leaves and the whole-course URL export stay explicit", async () => {
+test("locked alternate leaves stay explicit and the export button exists", async () => {
   const locked = normalizeNtItem({ entity_id: "36948", data: { file_type: 1, is_locked: 1, is_purchased: 0, dynamic_link: "https://course.nexttoppers.com/dl/r/example" } });
   assert.equal(locked.kind, "pdf");
   assert.equal(locked.locked, 1);
@@ -698,7 +699,44 @@ test("locked alternate leaves and the whole-course URL export stay explicit", as
   assert.match(locked.dynamicLink, /course\.nexttoppers\.com/);
   const js = await readFile(new URL("../public/assets/nexttopper.js", import.meta.url), "utf8");
   assert.ok(js.includes("exportNtUrls"), "the course page must be able to export the complete tree");
-  assert.ok(js.includes("view=content&source=streamfiles"), "the export must use the challenge-free source");
+  assert.ok(js.includes("view=export"), "the button must download the server-side whole-course export");
   const page = await readFile(new URL("../public/nexttopper.html", import.meta.url), "utf8");
   assert.ok(page.includes('id="ntExportUrls"'), "the export button must exist");
+});
+
+test("whole-course export walks folders and keeps every public URL", async () => {
+  resetNtCache();
+  const realFetch = globalThis.fetch;
+  const folderRow = (id, title) => ({ entity_id: String(id), data: { title, file_type: 3 } });
+  const pdfRow = { entity_id: "36948", data: { title: "Arithmetic Progression L1", file_type: 1, is_locked: 1, dynamic_link: "https://course.nexttoppers.com/dl/r/DHUrogdx" } };
+  const videoRow = { entity_id: "36897", data: { title: "Arithmetic Progression L1", file_type: 2, download_urls: JSON.stringify([{ title: "240", url: "https://dylnd2lqy6eys.cloudfront.net/file_library/videos/download/4957266/x_240" }]) } };
+  globalThis.fetch = async (url, opts = {}) => {
+    const u = String(url);
+    if (u.includes("course-details")) {
+      return { ok: true, status: 200, text: async () => JSON.stringify({ data: { title: "10TH Abhay Batch" } }) };
+    }
+    assert.match(u, /nt\.streamfiles\.eu\.org\/proxy\.php\?action=all-content/);
+    const body = JSON.parse(opts.body || "{}");
+    const rows = body.folder_id === "0"
+      ? [folderRow(100, "Lecture"), pdfRow]
+      : body.folder_id === "100" ? [videoRow] : [];
+    return { ok: true, status: 200, text: async () => JSON.stringify({ data: rows }) };
+  };
+  try {
+    const out = await ntExportCourse("264");
+    assert.equal(out.success, true);
+    assert.equal(out.course.title, "10TH Abhay Batch");
+    assert.equal(out.folderCount, 2, "root plus the Lecture folder");
+    assert.equal(out.itemCount, 3, "the folder + PDF at root and the video inside Lecture");
+    const pdf = out.items.find((i) => i.id === "36948");
+    assert.equal(pdf.locked, 1);
+    assert.deepEqual(pdf.urls, ["https://course.nexttoppers.com/dl/r/DHUrogdx"]);
+    const video = out.items.find((i) => i.id === "36897");
+    assert.equal(video.folder, "Lecture");
+    assert.match(video.urls[0], /cloudfront\.net\/file_library/);
+    assert.deepEqual(out.errors, []);
+  } finally {
+    globalThis.fetch = realFetch;
+    resetNtCache();
+  }
 });

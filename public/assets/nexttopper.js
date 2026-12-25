@@ -714,10 +714,9 @@ async function openItem(item) {
 }
 
 /* ---------------- whole-course URL export ----------------
- * The normal reader loads one folder at a time. This button walks the same
- * public, challenge-free API in the browser and downloads a JSON snapshot
- * of the tree and every URL the upstream actually returned. It does not
- * fetch or copy any media, and locked items remain marked as locked. */
+ * The server walks the public challenge-free catalogue and returns the
+ * complete tree plus every URL upstream handed back. Locked leaves keep
+ * their lock flags; no media is fetched or copied. */
 let ntExportRunning = false;
 async function exportNtUrls() {
   if (ntExportRunning || !course) return;
@@ -727,47 +726,11 @@ async function exportNtUrls() {
   const oldLabel = button.textContent;
   button.disabled = true;
   button.textContent = "Export ho raha…";
-  const queue = [{ id: "0", path: [] }];
-  const seen = new Set();
-  const folders = [];
-  const entries = [];
-  const errors = [];
-  const maxFolders = 180;
   try {
-    for (let cursor = 0; cursor < queue.length && seen.size < maxFolders; cursor++) {
-      const current = queue[cursor];
-      if (seen.has(current.id)) continue;
-      seen.add(current.id);
-      folders.push({ id: current.id, title: current.path[current.path.length - 1] || "Root", path: current.path.join(" / ") });
-      const d = await api(`view=content&source=streamfiles&course=${encodeURIComponent(course.id)}&folder=${encodeURIComponent(current.id)}`);
-      if (!d.success && !d.empty) {
-        errors.push({ folder: current.id, error: d.error || "content request failed" });
-        continue;
-      }
-      for (const item of d.items || []) {
-        const path = [...current.path, item.title];
-        const urls = [...new Set([
-          ...(item.downloadUrls || []).map((x) => x.url),
-          item.fileUrl,
-          item.dynamicLink,
-        ].filter(Boolean))];
-        entries.push({ ...item, folder: current.path.join(" / "), path: path.join(" / "), urls });
-        if (item.kind === "folder" && !seen.has(item.id)) queue.push({ id: item.id, path });
-      }
-      status.textContent = `Export progress: ${seen.size} folders · ${entries.length} items…`;
-    }
-    const payload = {
-      course: { id: course.id, title: course.title },
-      source: "streamfiles",
-      generatedAt: new Date().toISOString(),
-      folderCount: folders.length,
-      itemCount: entries.length,
-      truncated: queue.length > seen.size,
-      folders,
-      items: entries,
-      errors,
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const res = await fetch(`/api/nexttopper?view=export&course=${encodeURIComponent(course.id)}`);
+    const data = await res.json();
+    if (!data.success) throw new Error(data.error || `HTTP ${res.status}`);
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -776,7 +739,7 @@ async function exportNtUrls() {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
-    status.textContent = `Exported ${folders.length} folders and ${entries.length} items${payload.truncated ? " (folder limit reached)" : ""}. Locked items keep their upstream dynamic links.`;
+    status.textContent = `Exported ${data.folderCount} folders · ${data.itemCount} items${data.truncated ? " (folder limit reached)" : ""}. Locked items keep their upstream dynamic links.`;
   } catch (err) {
     status.textContent = `Export fail: ${String(err?.message || err).slice(0, 160)}`;
   } finally {
