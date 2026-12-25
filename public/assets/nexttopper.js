@@ -105,6 +105,14 @@ function ntBrowserItem(raw = {}) {
   if (type === "test" || fileType === 5 || d.test_name || raw.test_name) kind = "test";
   else if (isFolder) kind = "folder";
   else if (clean.endsWith(".pdf") || fileType === 1 || type === "notes") kind = "pdf";
+  let downloadUrls = ntField(raw, d, "download_urls", "downloadUrls");
+  if (typeof downloadUrls === "string") {
+    try { downloadUrls = JSON.parse(downloadUrls); } catch { downloadUrls = []; }
+  }
+  if (!Array.isArray(downloadUrls)) downloadUrls = [];
+  const downloads = downloadUrls
+    .map((x) => ({ title: String(x?.title || x?.quality || "").trim(), url: String(x?.url || x?.file_url || "").trim() }))
+    .filter((x) => /^https:\/\//i.test(x.url));
   const countOf = (...keys) => {
     for (const k of keys) {
       const v = counts?.[k];
@@ -123,6 +131,9 @@ function ntBrowserItem(raw = {}) {
     thumbnail: String(ntField(raw, d, "thumbnail", "image", "thumb") || "").trim(),
     duration: String(ntField(raw, d, "duration", "total_time", "video_duration", "length") || "").trim(),
     fileUrl,
+    downloadUrls: downloads,
+    downloadUrl: downloads[0]?.url || "",
+    dynamicLink: String(ntField(raw, d, "dynamic_link", "dynamicLink") || "").trim(),
     vdcId: String(ntField(raw, d, "vdc_id", "vdcId", "video_id", "vdo_cipher_id") || "").trim(),
     live: Number(ntField(raw, d, "live_status", "is_live", "isLive") || 0) || 0,
     counts: counts
@@ -647,7 +658,7 @@ async function openItem(item) {
     $("#ntContentStatus").textContent = "PDF ka address la rahe hain…";
     try {
       let d = await api(
-        `view=play&course=${encodeURIComponent(course.id)}&content=${encodeURIComponent(item.id)}&file=${encodeURIComponent(item.fileUrl || "")}`
+        `view=play&course=${encodeURIComponent(course.id)}&content=${encodeURIComponent(item.id)}&file=${encodeURIComponent(item.fileUrl || "")}&download=${encodeURIComponent(item.downloadUrl || "")}`
       );
       if (!d.success && d.needsDirect) {
         // The upstream's content-details endpoint answers a browser even
@@ -677,6 +688,7 @@ async function openItem(item) {
     content: item.id,
     vdc: item.vdcId || "",
     file: item.fileUrl || "",
+    download: item.downloadUrl || "",
     title: item.title,
     folder: folder?.id || "0",
     courseTitle: course.title || "",

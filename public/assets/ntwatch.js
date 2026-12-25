@@ -154,6 +154,7 @@ async function resolve() {
     course: courseId,
     content: contentId,
     file: q.get("file") || "",
+    download: q.get("download") || "",
     vdc: q.get("vdc") || "",
   });
   let d = await fetch(`/api/nexttopper?${qs}`, { headers: { Accept: "application/json" } })

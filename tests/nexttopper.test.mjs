@@ -614,3 +614,78 @@ test("the browser page's content parser carries the same camelCase + nested-arra
   assert.ok(js.includes("ntCollectRows"), "the list extractor must walk nested containers for row arrays");
   assert.ok(js.includes("folder_id"), "folder ids must be readable too");
 });
+
+test("the alternate source rows keep folder counts, VDC ids and download URLs", () => {
+  const folder = normalizeNtItem({
+    type: "folder",
+    entity_id: "23686",
+    title: "English",
+    data: { content_counts: { pdf: { free: 0, paid: 6 }, video: { free: 0, paid: 8 }, folders: { total: 2, direct: 2 } } },
+  });
+  assert.equal(folder.kind, "folder");
+  assert.deepEqual(folder.counts, { folders: 2, videos: 8, pdfs: 6, tests: 0 });
+  const video = normalizeNtItem({
+    type: "file",
+    entity_id: "36897",
+    title: "Arithmetic Progression L1",
+    data: {
+      file_type: 2,
+      vdc_id: "4957266_0_3557775997428172",
+      download_urls: JSON.stringify([{ title: "360", url: "https://dylnd2lqy6eys.cloudfront.net/video_360.mp4" }]),
+    },
+  });
+  assert.equal(video.kind, "video");
+  assert.equal(video.vdcId, "4957266_0_3557775997428172");
+  assert.equal(video.downloadUrl, "https://dylnd2lqy6eys.cloudfront.net/video_360.mp4");
+  assert.equal(normalizeNtItem({ entity_id: "36948", data: { file_type: 1 } }).kind, "pdf");
+});
+
+test("the alternate source route POSTs the public proxy contract and normalises its tree", async () => {
+  const realFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, opts = {}) => {
+    calls.push({ url: String(url), method: opts.method || "GET", body: opts.body ? JSON.parse(opts.body) : null });
+    return {
+      ok: true,
+      status: 200,
+      headers: { get: () => "application/json" },
+      url: String(url),
+      text: async () => JSON.stringify({
+        success: true,
+        data: [{ type: "folder", entity_id: "23686", title: "English", data: { content_counts: { video: { paid: 8 }, folders: { total: 2 } } } }],
+      }),
+    };
+  };
+  try {
+    const out = await call({ view: "content", source: "streamfiles", course: "264", folder: "0" });
+    assert.equal(out.body.success, true);
+    assert.equal(out.body.source, "streamfiles");
+    assert.equal(out.body.items[0].title, "English");
+    assert.equal(calls[0].method, "POST");
+    assert.match(calls[0].url, /nt\.streamfiles\.eu\.org\/proxy\.php\?action=all-content$/);
+    assert.equal(calls[0].body.course_id, "264");
+    assert.equal(calls[0].body.folder_id, "0");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("the alternate playback resolver returns the public HLS link", async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => ({
+    ok: true,
+    status: 200,
+    headers: { get: () => "application/json" },
+    url: String(url),
+    text: async () => JSON.stringify({ status: true, data: { link: { file_url: "https://dbil3go8szhu6.cloudfront.net/lecture.m3u8", token: "" } } }),
+  });
+  try {
+    const out = await call({ view: "play", source: "streamfiles", course: "264", content: "36897", vdc: "4957266_0_3557775997428172" });
+    assert.equal(out.body.success, true);
+    assert.equal(out.body.kind, "hls");
+    assert.equal(out.body.via, "streamfiles-drm");
+    assert.match(out.body.proxyUrl, /view=playlist&u=/);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
