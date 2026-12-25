@@ -413,8 +413,6 @@ async function loadCatalogue() {
 
 function show(section) {
   for (const id of ["#ntCatalogue", "#ntCourse", "#ntWatch"]) $(id).hidden = id !== section;
-  const exportButton = $("#ntExportUrls");
-  if (exportButton) exportButton.hidden = section !== "#ntCourse";
 }
 
 function renderCrumbs() {
@@ -713,56 +711,8 @@ async function openItem(item) {
   location.href = `/ntwatch?${qs}`;
 }
 
-/* ---------------- whole-course URL export ----------------
- * The server walks the public challenge-free catalogue and returns the
- * complete tree plus every URL upstream handed back. Locked leaves keep
- * their lock flags; no media is fetched or copied. */
-let ntExportRunning = false;
-async function exportNtUrls() {
-  if (ntExportRunning || !course) return;
-  ntExportRunning = true;
-  const button = $("#ntExportUrls");
-  const status = $("#ntContentStatus");
-  const oldLabel = button.textContent;
-  button.disabled = true;
-  button.textContent = "Export ho raha…";
-  try {
-    // The server time-boxes each walk and resumes partial ones, so a big
-    // course completes over a few bounded requests instead of one long call.
-    let data = null;
-    for (let round = 0; round < 20; round++) {
-      const res = await fetch(`/api/nexttopper?view=export&course=${encodeURIComponent(course.id)}`);
-      data = await res.json();
-      if (!data.success) throw new Error(data.error || `HTTP ${res.status}`);
-      status.textContent = `Export progress: ${data.folderCount} folders · ${data.itemCount} items…${data.truncated ? " continuing" : ""}`;
-      if (!data.truncated) break;
-      await new Promise((r) => setTimeout(r, 400));
-    }
-    delete data._seen;
-    delete data._pending;
-    data.course = { ...(data.course || {}), id: course.id, title: course.title };
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `nexttopper-${course.id}-content-urls.json`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 30000);
-    status.textContent = `Exported ${data.folderCount} folders · ${data.itemCount} items${data.truncated ? " (folder limit reached)" : ""}. Locked items keep their upstream dynamic links.`;
-  } catch (err) {
-    status.textContent = `Export fail: ${String(err?.message || err).slice(0, 160)}`;
-  } finally {
-    ntExportRunning = false;
-    button.disabled = false;
-    button.textContent = oldLabel;
-  }
-}
-
 /* ---------------- wiring ---------------- */
 
-$("#ntExportUrls")?.addEventListener("click", exportNtUrls);
 $("#ntSearch").addEventListener("input", renderGrid);
 $("#ntSavedTab").addEventListener("click", () => {
   savedOnly = !savedOnly;

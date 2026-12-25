@@ -692,17 +692,17 @@ test("the alternate playback resolver returns the public HLS link", async () => 
   }
 });
 
-test("locked alternate leaves stay explicit and the export button exists", async () => {
+test("locked alternate leaves stay explicit and the export button is removed", async () => {
   const locked = normalizeNtItem({ entity_id: "36948", data: { file_type: 1, is_locked: 1, is_purchased: 0, dynamic_link: "https://course.nexttoppers.com/dl/r/example" } });
   assert.equal(locked.kind, "pdf");
   assert.equal(locked.locked, 1);
   assert.equal(locked.purchased, 0);
   assert.match(locked.dynamicLink, /course\.nexttoppers\.com/);
   const js = await readFile(new URL("../public/assets/nexttopper.js", import.meta.url), "utf8");
-  assert.ok(js.includes("exportNtUrls"), "the course page must be able to export the complete tree");
-  assert.ok(js.includes("view=export"), "the button must download the server-side whole-course export");
+  assert.ok(!js.includes("exportNtUrls"), "removed export code must not remain in the browser bundle");
+  assert.ok(!js.includes("view=export"), "the course page must not request the removed export UI");
   const page = await readFile(new URL("../public/nexttopper.html", import.meta.url), "utf8");
-  assert.ok(page.includes('id="ntExportUrls"'), "the export button must exist");
+  assert.ok(!page.includes('id="ntExportUrls"'), "the export button must be removed");
 });
 
 test("whole-course export walks folders and keeps every public URL", async () => {
