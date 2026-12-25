@@ -428,17 +428,27 @@ async function loadFolder() {
   }
   try {
     let d = await api(`view=content&course=${encodeURIComponent(course.id)}&folder=${encodeURIComponent(folder.id)}`);
-    if (!d.success && d.needsDirect) {
-      // Same story as the catalogue: the browser can reach the host the
-      // Worker cannot — and unlike the Worker, it can POST too (their app
-      // posts this call). Try the GET form and the POST form, direct and
+    if (!d.success && !d.empty) {
+      // The browser can reach the host the Worker cannot — and unlike the
+      // Worker, it can POST too (their app posts this call). Whether or
+      // not the server said needsDirect, try the exact call shapes the
+      // upstream's own app uses, GET form and POST form, direct and
       // through the relays, in turn.
-      const live = ntBrowserItemList(await ntDirectFetch(d.directUrls, d.directPosts));
+      const params = { course_id: String(course.id), folder_id: String(folder.id), parent_course_id: "0", page: "1", limit: "200", is_free: "0" };
+      const getUrl = `https://apps.nexthope.sbs/nexttopper/api/all-content?${new URLSearchParams(params)}`;
+      const postSpec = { url: "https://apps.nexthope.sbs/nexttopper/api/all-content", body: params };
+      const urls = d.needsDirect && Array.isArray(d.directUrls) && d.directUrls.length ? d.directUrls : [getUrl];
+      const posts = d.needsDirect && Array.isArray(d.directPosts) && d.directPosts.length ? d.directPosts : [postSpec];
+      const live = ntBrowserItemList(await ntDirectFetch(urls, posts));
       if (live.length) {
         d = { success: true, total: live.length, items: live };
         rememberTree(course.id, folder.id, live);
-      } else if (d.status) {
-        d = { success: false, empty: true };
+      } else if (d.needsDirect || d.status) {
+        // The upstream answered nothing to any path — if it answered a
+        // definitive 404/empty before, keep that honest "empty"; else
+        // say the fetch itself failed.
+        if (d.empty || d.status === 404) d = { success: false, empty: true };
+        else d = { success: false, error: d.error || "Upstream ne koi jawab nahi diya" };
       }
     }
     if (!d.success) {
@@ -488,7 +498,27 @@ async function openCourse(id) {
   // Overview is garnish: the folder tree must not wait on it.
   loadFolder();
   try {
-    const d = await api(`view=details&course=${encodeURIComponent(course.id)}`);
+    let d = await api(`view=details&course=${encodeURIComponent(course.id)}`);
+    if (!d.success) {
+      const params = { course_id: String(course.id), parent_course_id: "1" };
+      const urls = d.needsDirect && Array.isArray(d.directUrls) && d.directUrls.length
+        ? d.directUrls
+        : [`https://apps.nexthope.sbs/nexttopper/api/course-details?${new URLSearchParams(params)}`];
+      const posts = d.needsDirect && Array.isArray(d.directPosts) && d.directPosts.length
+        ? d.directPosts
+        : [{ url: "https://apps.nexthope.sbs/nexttopper/api/course-details", body: params }];
+      const json = await ntDirectFetch(urls, posts);
+      if (json) {
+        const data = json.data ?? json;
+        let details = null;
+        if (Array.isArray(data)) {
+          const tab = data.find((x) => x?.type === "overview" || String(x?.title || "").toLowerCase() === "overview") || data[0];
+          const section = tab?.data?.find?.((l) => l?.layout_type === "details");
+          details = section?.layout_data?.[0] || null;
+        } else if (data && typeof data === "object") details = data;
+        if (details) d = { success: true, course: { id: course.id, title: String(details.title || "").trim(), thumbnail: String(details.thumbnail || "").trim(), description: String(details.description || "").trim() } };
+      }
+    }
     const desc = d?.course?.description?.trim();
     if (d.success && desc) {
       const el = $("#ntOverview");
