@@ -497,9 +497,20 @@ async function loadFolder() {
     if (!d.success) {
       folderItems = [];
       $("#ntContent").innerHTML = `<div class="nt-empty">${esc(
-        d.empty ? "Is folder mein abhi kuch nahi hai — upstream khaali hai." : "Content answer nahi kar raha — wapas aake phir try karo."
+        d.empty
+          ? "Is folder mein abhi kuch nahi hai — upstream khaali hai."
+          : `Content nahi mila${d.error ? ` (${d.error})` : ""} — ↻ se dobara try karo.`
       )}</div>`;
       $("#ntContentStatus").textContent = "";
+      if (!d.empty) {
+        const again = document.createElement("button");
+        again.className = "nt-chip";
+        again.type = "button";
+        again.textContent = "↻ Dobara try karo";
+        again.style.margin = "12px auto 0";
+        again.addEventListener("click", () => loadFolder());
+        $("#ntContent").appendChild(again);
+      }
       return;
     }
     folderItems = d.items;
