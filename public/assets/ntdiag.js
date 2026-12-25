@@ -155,6 +155,86 @@ async function runRaw() {
   row("RAW", "Kisi bhi hop se JSON nahi mila — upar rows me reason hai.", false);
 }
 
+/* ---- the alternate source: nt.streamfiles.eu.org (challenge-free) ---- */
+const SF = "https://nt.streamfiles.eu.org";
+const SF_COURSE = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IndiOFp5eGh3MEtLTDF3NWc2MWRPL1E9PSIsImV4cCI6MTc5ODIwODQzOH0.WxmWNs8JgaFP3Po4oSw1Opm4aJsnzVnNEOl-BbDmeVY";
+
+async function runSF() {
+  out.innerHTML = "";
+  row("— nt.streamfiles.eu.org (challenge-free relay) —", "root + course page + JS bundle", null);
+  for (const [label, u] of [
+    ["root", `${SF}/`],
+    ["course 264 (user ka link)", `${SF}/#/course/${SF_COURSE}`],
+    ["JS bundle", `${SF}/chut-chatta-pro.js`],
+  ]) {
+    try {
+      const res = await fetch(u, { headers: { Accept: "*/*" }, signal: abort(12000) });
+      const text = await res.text();
+      const isChallenge = /Just a moment|cf_chl|challenge-platform/i.test(text);
+      row(label, `HTTP ${res.status} · ${text.length} bytes · ${isChallenge ? "CHALLENGE" : "plain mila"}`, res.ok && !isChallenge);
+    } catch (err) {
+      row(label, `error: ${String(err?.message || err).slice(0, 140)}`, false);
+    }
+  }
+  // Guess the API endpoints this app calls. A 200 with JSON = found.
+  const guesses = [
+    `/api/courses`, `/api/course`, `/api/course/${SF_COURSE}`, `/api/courses/${SF_COURSE}`,
+    `/api/v1/courses`, `/api/v1/course`, `/api/v1/course/${SF_COURSE}`,
+    `/api/content`, `/api/contents`, `/api/folder`, `/api/folders`, `/api/video`, `/api/play`,
+    `/api/data`, `/api/index.php`, `/api/?action=courses`, `/api/?action=course`,
+    `/backend/api/courses`, `/backend/api/course`, `/api/course.php?id=${SF_COURSE}`,
+    `/courses`, `/course`, `/course/${SF_COURSE}`, `/data/courses.json`, `/courses.json`,
+  ];
+  for (const g of guesses) {
+    try {
+      const res = await fetch(SF + g, { headers: { Accept: "application/json, */*" }, signal: abort(8000) });
+      const text = await res.text();
+      let parsed = null;
+      try { parsed = JSON.parse(text); } catch { /* not json */ }
+      const isChallenge = /Just a moment|cf_chl/i.test(text);
+      if (parsed && typeof parsed === "object" && !isChallenge) {
+        row(`API MILA: ${g}`, `HTTP ${res.status} · ${JSON.stringify(parsed).slice(0, 200).replace(/</g, "&lt;")}`, true);
+      } else {
+        row(`✗ ${g}`, `HTTP ${res.status} · ${text.slice(0, 60).replace(/</g, "&lt;")}`, false);
+      }
+    } catch (err) {
+      row(`✗ ${g}`, `error: ${String(err?.message || err).slice(0, 100)}`, false);
+    }
+  }
+}
+
+/** Captures what an embedded copy of the page fetches, by loading it in
+ * a same-origin-free iframe and watching what it does — the honest way
+ * to learn a public app's endpoint shapes without copying its code. */
+async function runSFNet() {
+  out.innerHTML = "";
+  row("API call capture", "Neeche ek iframe khulega — usme course page load hoga. Jo bhi network request kare, wo yahan dikhegi. Kuch seconds ruko.", null);
+  const seen = new Map();
+  const host = document.createElement("div");
+  host.style.cssText = "border:1.5px solid var(--rule);border-radius:14px;overflow:hidden;margin-top:8px";
+  const frame = document.createElement("iframe");
+  frame.style.cssText = "width:100%;height:420px;border:0;background:#fff";
+  frame.src = `${SF}/#/course/${SF_COURSE}`;
+  host.appendChild(frame);
+  out.appendChild(host);
+  // Same-origin frames only — this one is cross-origin, so instead we
+  // install a Performance observer, which DOES see cross-origin fetch
+  // URLs the page made (as resource entries), no code access needed.
+  const mark = performance.now();
+  const poll = async () => {
+    const entries = performance.getEntriesByType("resource").filter((e) => e.startTime > mark - 50 && e.name.includes("streamfiles"));
+    for (const e of entries) {
+      if (seen.has(e.name)) continue;
+      seen.set(e.name, e);
+      row(`request: ${e.name.replace(SF, "")}`, `type ${e.initiatorType} · ${Math.round(e.duration)}ms`, true);
+    }
+  };
+  const timer = setInterval(poll, 1000);
+  setTimeout(() => { clearInterval(timer); poll(); row("capture band", `${seen.size} request(s) dikhi — agar khaali hai to browser ne block kiya hoga.`, seen.size > 0); }, 12000);
+}
+
+document.getElementById("runSF")?.addEventListener("click", runSF);
+document.getElementById("runSFNet")?.addEventListener("click", runSFNet);
 document.getElementById("runRaw")?.addEventListener("click", runRaw);
 document.getElementById("runAll").addEventListener("click", runAll);
 document.getElementById("runTree").addEventListener("click", () => { out.innerHTML = ""; runTree(); });
