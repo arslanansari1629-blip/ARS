@@ -19,6 +19,7 @@ import {
   rewriteNtPlaylist,
   splitNtCourseId,
 } from "../lib/nexttopper.mjs";
+import { resetStore } from "../lib/store.mjs";
 
 function fakeRes() {
   const headers = {};
@@ -706,6 +707,7 @@ test("locked alternate leaves stay explicit and the export button exists", async
 
 test("whole-course export walks folders and keeps every public URL", async () => {
   resetNtCache();
+  resetStore();
   const realFetch = globalThis.fetch;
   const folderRow = (id, title) => ({ entity_id: String(id), data: { title, file_type: 3 } });
   const pdfRow = { entity_id: "36948", data: { title: "Arithmetic Progression L1", file_type: 1, is_locked: 1, dynamic_link: "https://course.nexttoppers.com/dl/r/DHUrogdx" } };
@@ -734,6 +736,7 @@ test("whole-course export walks folders and keeps every public URL", async () =>
     assert.match(video.urls[0], /cloudfront\.net\/file_library/);
     assert.deepEqual(out.errors, []);
     resetNtCache();
+    resetStore();
     const partial = await ntExportCourse("264", { maxFolders: 1 });
     assert.equal(partial.truncated, true, "a folder cap must report a partial walk");
     assert.equal(partial.folderCount, 1);
@@ -744,5 +747,6 @@ test("whole-course export walks folders and keeps every public URL", async () =>
   } finally {
     globalThis.fetch = realFetch;
     resetNtCache();
+    resetStore();
   }
 });
