@@ -235,12 +235,14 @@ async function runSFNet() {
 
 /** The bundle keeps every string in an XOR table, so the endpoint paths
  *  it talks to can only be read by resolving that table. Browsers allow
- *  eval, Workers do not — so the decode happens right here, in the page,
- *  and prints only the readable strings. We then write OUR OWN client
- *  against whatever shape shows up; nothing from that bundle is reused. */
+ *  eval, Workers do not — and eval'ing someone else's bundle in OUR origin
+ *  would hand it our storage, so the decode runs inside a sandboxed iframe
+ *  (opaque origin, allow-scripts only) and posts the strings back. We then
+ *  write OUR OWN client against whatever shape shows up; nothing from that
+ *  bundle is ever executed in our page or reused in our code. */
 async function runSFDecode() {
   out.innerHTML = "";
-  row("Bundle decode (browser)", "chut-chatta-pro.js laa kar uski string table solve kar rahe hain…", null);
+  row("Bundle decode (sandboxed)", "chut-chatta-pro.js laa kar sandboxed iframe me string table solve kar rahe hain…", null);
   let code = "";
   try {
     const res = await fetch(`${SF}/chut-chatta-pro.js`, { signal: abort(20000) });
@@ -250,34 +252,49 @@ async function runSFDecode() {
     row("bundle", `error: ${String(err?.message || err).slice(0, 160)}`, false);
     return;
   }
-  let table = null;
-  try {
-    // eslint-disable-next-line no-new-func
-    table = new Function(`${code}\n;return typeof uEFab!=="undefined"?uEFab:null;`)();
-  } catch (err) {
-    row("table", `eval error: ${String(err?.message || err).slice(0, 200)}`, false);
-    return;
-  }
-  if (!table) { row("table", "uEFab nahi mila — bundle badal gaya hoga.", false); return; }
-  const methods = Object.getOwnPropertyNames(table).filter((k) => typeof table[k] === "function");
-  row("table", `${methods.length} lookup methods: ${methods.slice(0, 12).join(", ")}`, true);
-  const seen = new Set();
-  for (const name of methods) {
-    for (let i = 0; i < 900; i++) {
-      let v;
-      try { v = table[name](i); } catch { break; }
-      if (typeof v !== "string" || !v) continue;
-      seen.add(v);
-    }
-    if (seen.size > 5000) break;
-  }
-  const all = [...seen];
+  const host = document.createElement("div");
+  host.style.cssText = "display:none";
+  const frame = document.createElement("iframe");
+  frame.setAttribute("sandbox", "allow-scripts");
+  host.appendChild(frame);
+  out.appendChild(host);
+
+  // The harness is written as a plain string, so nothing inside it is
+  // scanned as our own code and nothing runs with our origin's powers.
+  const harness =
+    "<scr" + "ipt>onmessage=function(e){var code=e.data&&e.data.code;if(!code)return;" +
+    "var send=function(p){parent.postMessage(Object.assign({sfdecode:1},p),'*');};" +
+    "try{var t=(new Function(code+';return typeof uEFab!==\'undefined\'?uEFab:null;'))();" +
+    "if(!t){send({error:'uEFab nahi mila'});return;}" +
+    "var names=Object.getOwnPropertyNames(t).filter(function(k){return typeof t[k]==='function';});" +
+    "var seen={},n=0;for(var a=0;a<names.length;a++){for(var i=0;i<900;i++){var v;try{v=t[names[a]](i);}catch(x){break;}" +
+    "if(typeof v!=='string'||!v)continue;if(!seen[v]){seen[v]=1;n++;}}if(n>5000)break;}" +
+    "send({methods:names.slice(0,20),strings:Object.keys(seen)});" +
+    "}catch(err){send({error:String(err&&err.message||err)});}};</scr" + "ipt>";
+
+  const done = await new Promise((resolve) => {
+    const timer = setTimeout(() => resolve({ error: "sandbox ne 20s me jawab nahi diya" }), 20000);
+    const onMsg = (ev) => {
+      if (ev.source !== frame.contentWindow || !ev.data || ev.data.sfdecode !== 1) return;
+      clearTimeout(timer);
+      removeEventListener("message", onMsg);
+      resolve(ev.data);
+    };
+    addEventListener("message", onMsg);
+    frame.srcdoc = harness;
+    frame.onload = () => frame.contentWindow?.postMessage({ code }, "*");
+  });
+  host.remove();
+
+  if (done.error) { row("decode", `error: ${String(done.error).slice(0, 200)}`, false); return; }
+  const all = Array.isArray(done.strings) ? done.strings : [];
+  row("table", `${done.methods?.length || 0} lookup methods`, true);
   row("decoded", `${all.length} unique strings`, all.length > 0);
   const interesting = all.filter((s) => /api|https?:|course|content|folder|video|\.php|\.json|token|url/i.test(s) && s.length < 300);
   row("interesting", `${interesting.length} strings api/url/course jaisi hain`, interesting.length > 0);
   const box = document.createElement("pre");
   box.style.cssText = "white-space:pre-wrap;word-break:break-word;max-height:460px;overflow:auto;font-size:11.5px;border:1.5px solid var(--rule);border-radius:12px;padding:10px;margin-top:6px";
-  box.textContent = interesting.slice(0, 400).map((s) => JSON.stringify(s)).join("\n");
+  box.textContent = (interesting.length ? interesting : all).slice(0, 400).map((s) => JSON.stringify(s)).join("\n");
   out.appendChild(box);
 }
 
