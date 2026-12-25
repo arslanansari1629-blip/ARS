@@ -689,3 +689,16 @@ test("the alternate playback resolver returns the public HLS link", async () => 
     globalThis.fetch = realFetch;
   }
 });
+
+test("locked alternate leaves and the whole-course URL export stay explicit", async () => {
+  const locked = normalizeNtItem({ entity_id: "36948", data: { file_type: 1, is_locked: 1, is_purchased: 0, dynamic_link: "https://course.nexttoppers.com/dl/r/example" } });
+  assert.equal(locked.kind, "pdf");
+  assert.equal(locked.locked, 1);
+  assert.equal(locked.purchased, 0);
+  assert.match(locked.dynamicLink, /course\.nexttoppers\.com/);
+  const js = await readFile(new URL("../public/assets/nexttopper.js", import.meta.url), "utf8");
+  assert.ok(js.includes("exportNtUrls"), "the course page must be able to export the complete tree");
+  assert.ok(js.includes("view=content&source=streamfiles"), "the export must use the challenge-free source");
+  const page = await readFile(new URL("../public/nexttopper.html", import.meta.url), "utf8");
+  assert.ok(page.includes('id="ntExportUrls"'), "the export button must exist");
+});

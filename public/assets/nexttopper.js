@@ -136,6 +136,8 @@ function ntBrowserItem(raw = {}) {
     dynamicLink: String(ntField(raw, d, "dynamic_link", "dynamicLink") || "").trim(),
     vdcId: String(ntField(raw, d, "vdc_id", "vdcId", "video_id", "vdo_cipher_id") || "").trim(),
     live: Number(ntField(raw, d, "live_status", "is_live", "isLive") || 0) || 0,
+    locked: Number(ntField(raw, d, "is_locked", "isLocked") || 0) || 0,
+    purchased: Number(ntField(raw, d, "is_purchased", "isPurchased") || 0) || 0,
     counts: counts
       ? { folders: countOf("folders", "folder"), videos: countOf("video", "videos"), pdfs: countOf("pdf", "pdfs"), tests: countOf("test", "tests") }
       : null,
@@ -411,6 +413,8 @@ async function loadCatalogue() {
 
 function show(section) {
   for (const id of ["#ntCatalogue", "#ntCourse", "#ntWatch"]) $(id).hidden = id !== section;
+  const exportButton = $("#ntExportUrls");
+  if (exportButton) exportButton.hidden = section !== "#ntCourse";
 }
 
 function renderCrumbs() {
@@ -449,7 +453,7 @@ function itemHtml(item) {
       : item.kind === "test"
         ? "Mock test"
         : item.kind === "pdf"
-          ? "PDF notes"
+          ? item.locked ? "Locked PDF · purchase required" : "PDF notes"
           : [item.duration && item.duration !== "0" ? esc(item.duration) : "", item.live ? "Live" : "Lecture"].filter(Boolean).join(" · ");
   return `<article class="nt-card" data-item="${esc(item.id)}" tabindex="0" role="button" aria-label="${esc(item.title)}">
     ${item.thumbnail ? `<img class="nt-thumb" src="${esc(item.thumbnail)}" alt="" loading="lazy" />` : ""}
@@ -655,10 +659,23 @@ async function openItem(item) {
     return;
   }
   if (item.kind === "pdf") {
+    if (item.locked && !item.fileUrl && !item.downloadUrl) {
+      const status = $("#ntContentStatus");
+      status.textContent = "Ye PDF upstream par locked hai (purchase required). ";
+      if (item.dynamicLink) {
+        const link = document.createElement("a");
+        link.href = item.dynamicLink;
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.textContent = "Upstream link kholo";
+        status.appendChild(link);
+      }
+      return;
+    }
     $("#ntContentStatus").textContent = "PDF ka address la rahe hain…";
     try {
       let d = await api(
-        `view=play&course=${encodeURIComponent(course.id)}&content=${encodeURIComponent(item.id)}&file=${encodeURIComponent(item.fileUrl || "")}&download=${encodeURIComponent(item.downloadUrl || "")}`
+        `view=play&course=${encodeURIComponent(course.id)}&content=${encodeURIComponent(item.id)}&file=${encodeURIComponent(item.fileUrl || "")}&download=${encodeURIComponent(item.downloadUrl || "")}&locked=${item.locked ? "1" : "0"}&dynamic=${encodeURIComponent(item.dynamicLink || "")}`
       );
       if (!d.success && d.needsDirect) {
         // The upstream's content-details endpoint answers a browser even
@@ -696,8 +713,82 @@ async function openItem(item) {
   location.href = `/ntwatch?${qs}`;
 }
 
+/* ---------------- whole-course URL export ----------------
+ * The normal reader loads one folder at a time. This button walks the same
+ * public, challenge-free API in the browser and downloads a JSON snapshot
+ * of the tree and every URL the upstream actually returned. It does not
+ * fetch or copy any media, and locked items remain marked as locked. */
+let ntExportRunning = false;
+async function exportNtUrls() {
+  if (ntExportRunning || !course) return;
+  ntExportRunning = true;
+  const button = $("#ntExportUrls");
+  const status = $("#ntContentStatus");
+  const oldLabel = button.textContent;
+  button.disabled = true;
+  button.textContent = "Export ho raha…";
+  const queue = [{ id: "0", path: [] }];
+  const seen = new Set();
+  const folders = [];
+  const entries = [];
+  const errors = [];
+  const maxFolders = 180;
+  try {
+    for (let cursor = 0; cursor < queue.length && seen.size < maxFolders; cursor++) {
+      const current = queue[cursor];
+      if (seen.has(current.id)) continue;
+      seen.add(current.id);
+      folders.push({ id: current.id, title: current.path[current.path.length - 1] || "Root", path: current.path.join(" / ") });
+      const d = await api(`view=content&source=streamfiles&course=${encodeURIComponent(course.id)}&folder=${encodeURIComponent(current.id)}`);
+      if (!d.success && !d.empty) {
+        errors.push({ folder: current.id, error: d.error || "content request failed" });
+        continue;
+      }
+      for (const item of d.items || []) {
+        const path = [...current.path, item.title];
+        const urls = [...new Set([
+          ...(item.downloadUrls || []).map((x) => x.url),
+          item.fileUrl,
+          item.dynamicLink,
+        ].filter(Boolean))];
+        entries.push({ ...item, folder: current.path.join(" / "), path: path.join(" / "), urls });
+        if (item.kind === "folder" && !seen.has(item.id)) queue.push({ id: item.id, path });
+      }
+      status.textContent = `Export progress: ${seen.size} folders · ${entries.length} items…`;
+    }
+    const payload = {
+      course: { id: course.id, title: course.title },
+      source: "streamfiles",
+      generatedAt: new Date().toISOString(),
+      folderCount: folders.length,
+      itemCount: entries.length,
+      truncated: queue.length > seen.size,
+      folders,
+      items: entries,
+      errors,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `nexttopper-${course.id}-content-urls.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    status.textContent = `Exported ${folders.length} folders and ${entries.length} items${payload.truncated ? " (folder limit reached)" : ""}. Locked items keep their upstream dynamic links.`;
+  } catch (err) {
+    status.textContent = `Export fail: ${String(err?.message || err).slice(0, 160)}`;
+  } finally {
+    ntExportRunning = false;
+    button.disabled = false;
+    button.textContent = oldLabel;
+  }
+}
+
 /* ---------------- wiring ---------------- */
 
+$("#ntExportUrls")?.addEventListener("click", exportNtUrls);
 $("#ntSearch").addEventListener("input", renderGrid);
 $("#ntSavedTab").addEventListener("click", () => {
   savedOnly = !savedOnly;
