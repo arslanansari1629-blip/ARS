@@ -233,6 +233,55 @@ async function runSFNet() {
   setTimeout(() => { clearInterval(timer); poll(); row("capture band", `${seen.size} request(s) dikhi — agar khaali hai to browser ne block kiya hoga.`, seen.size > 0); }, 12000);
 }
 
+/** The bundle keeps every string in an XOR table, so the endpoint paths
+ *  it talks to can only be read by resolving that table. Browsers allow
+ *  eval, Workers do not — so the decode happens right here, in the page,
+ *  and prints only the readable strings. We then write OUR OWN client
+ *  against whatever shape shows up; nothing from that bundle is reused. */
+async function runSFDecode() {
+  out.innerHTML = "";
+  row("Bundle decode (browser)", "chut-chatta-pro.js laa kar uski string table solve kar rahe hain…", null);
+  let code = "";
+  try {
+    const res = await fetch(`${SF}/chut-chatta-pro.js`, { signal: abort(20000) });
+    code = await res.text();
+    row("bundle", `HTTP ${res.status} · ${code.length} bytes`, res.ok);
+  } catch (err) {
+    row("bundle", `error: ${String(err?.message || err).slice(0, 160)}`, false);
+    return;
+  }
+  let table = null;
+  try {
+    // eslint-disable-next-line no-new-func
+    table = new Function(`${code}\n;return typeof uEFab!=="undefined"?uEFab:null;`)();
+  } catch (err) {
+    row("table", `eval error: ${String(err?.message || err).slice(0, 200)}`, false);
+    return;
+  }
+  if (!table) { row("table", "uEFab nahi mila — bundle badal gaya hoga.", false); return; }
+  const methods = Object.getOwnPropertyNames(table).filter((k) => typeof table[k] === "function");
+  row("table", `${methods.length} lookup methods: ${methods.slice(0, 12).join(", ")}`, true);
+  const seen = new Set();
+  for (const name of methods) {
+    for (let i = 0; i < 900; i++) {
+      let v;
+      try { v = table[name](i); } catch { break; }
+      if (typeof v !== "string" || !v) continue;
+      seen.add(v);
+    }
+    if (seen.size > 5000) break;
+  }
+  const all = [...seen];
+  row("decoded", `${all.length} unique strings`, all.length > 0);
+  const interesting = all.filter((s) => /api|https?:|course|content|folder|video|\.php|\.json|token|url/i.test(s) && s.length < 300);
+  row("interesting", `${interesting.length} strings api/url/course jaisi hain`, interesting.length > 0);
+  const box = document.createElement("pre");
+  box.style.cssText = "white-space:pre-wrap;word-break:break-word;max-height:460px;overflow:auto;font-size:11.5px;border:1.5px solid var(--rule);border-radius:12px;padding:10px;margin-top:6px";
+  box.textContent = interesting.slice(0, 400).map((s) => JSON.stringify(s)).join("\n");
+  out.appendChild(box);
+}
+
+document.getElementById("runSFDecode")?.addEventListener("click", runSFDecode);
 document.getElementById("runSF")?.addEventListener("click", runSF);
 document.getElementById("runSFNet")?.addEventListener("click", runSFNet);
 document.getElementById("runRaw")?.addEventListener("click", runRaw);
