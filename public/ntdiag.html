@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Next Toppers diagnostics — ArsVibe</title>
+<meta name="description" content="One-click diagnosis of the Next Toppers upstream hops, from your browser." />
+<link rel="manifest" href="/manifest.webmanifest" />
+<link rel="canonical" href="https://arsvibe.arsvibepw.workers.dev/ntdiag" />
+<link rel="stylesheet" href="/assets/arsvibe.css" />
+<style>
+  .diag { max-width: 900px; margin: 40px auto; padding: 0 16px; }
+  .diag h1 { font-size: 26px; margin: 0 0 8px; }
+  .diag p { color: var(--ink-2); line-height: 1.6; }
+  .diag button { font: inherit; font-weight: 700; padding: 10px 18px; border-radius: 999px; border: 1.5px solid var(--rule); background: var(--card); color: var(--ink); cursor: pointer; margin: 6px 8px 6px 0; }
+  .diag button.go { background: #0f766e; color: #fff; border-color: #0f766e; }
+  #out { margin-top: 18px; display: grid; gap: 10px; }
+  .row { border: 1.5px solid var(--rule); background: var(--card); border-radius: 14px; padding: 12px 14px; font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+  .row b { display: block; font-size: 14px; margin-bottom: 2px; }
+  .ok { border-color: #22c55e; } .bad { border-color: #ef4444; }
+  .muted { color: var(--ink-3); }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<main id="main" class="diag">
+  <h1>Next Toppers diagnostics</h1>
+  <p>Ye page <b>tumhare browser se</b> Next Toppers ke upstream hops test karti hai — server se nahi. Har row me exact status dikhega. Kuch bhi copy-paste karne ki zaroorat nahi: <b>Run</b> dabao, result screenshot ya text me bhej do.</p>
+  <div>
+    <button class="go" id="runAll" type="button">▶ Run all tests</button>
+    <button id="runTree" type="button">Folder tree (264)</button>
+    <button id="runPlay" type="button">Playback (Human Eye L2)</button>
+    <button id="runApi" type="button">ArsVibe API</button>
+  </div>
+  <div id="out"></div>
+</main>
+<script type="module" src="/assets/ntdiag.js"></script>
+<script type="module" src="/assets/offline-boot.js"></script>
+<script type="module" src="/assets/telemetry.js"></script>
+</body>
+</html>

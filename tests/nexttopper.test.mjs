@@ -577,3 +577,15 @@ test("the watch page resolves streams browser-direct when the server is challeng
   assert.ok(js.includes("api/vc?"), "the player must ask the vc endpoint");
   assert.ok(js.includes("via: \"browser-direct\""), "the browser-resolved answer must be marked");
 });
+
+test("the /ntdiag page carries the one-click upstream diagnosis contract", async () => {
+  const page = await readFile(new URL("../public/ntdiag.html", import.meta.url), "utf8");
+  assert.match(page, /rel="canonical"/, "the new indexable page needs a canonical");
+  assert.match(page, /name="description"/, "the new indexable page needs a description");
+  assert.match(page, /id="main"/, "the new indexable page needs the main landmark");
+  assert.match(page, /\/assets\/ntdiag\.js/, "the diagnostic script must load");
+  const js = await readFile(new URL("../public/assets/ntdiag.js", import.meta.url), "utf8");
+  assert.ok(js.includes("Just a moment"), "the diagnosis must name the Cloudflare challenge when it sees one");
+  assert.ok(js.includes("all-content"), "the folder-tree call must be tested, GET and POST");
+  assert.ok(js.includes("4960144_0_9128977881785673"), "the known-good lecture must be the playback probe");
+});
