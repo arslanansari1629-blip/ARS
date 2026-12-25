@@ -102,40 +102,56 @@ async function ntBrowserResolvePlay() {
     tries.push(
       `https://apps.nexthope.sbs/nexttopper/api/content-details?course_id=${encodeURIComponent(courseId)}&content_id=${encodeURIComponent(contentId)}&parent_course_id=0&vdc_id=${encodeURIComponent(vdcId)}`
     );
-  const direct = q.get("file") || "";
+
+  const playable = (url) => {
+    const isHls = /\.m3u8($|\?)/i.test(url);
+    const isMp4 = /\.mp4($|\?)/i.test(url);
+    return {
+      success: true,
+      kind: isHls ? "hls" : isMp4 ? "mp4" : "file",
+      url,
+      // HLS must ride our playlist proxy (segment rewriting); an mp4
+      // rides the media relay. The proxy itself is served by the
+      // Worker, which CAN reach the CloudFront CDN even though it
+      // cannot reach the challenge-protected host.
+      proxyUrl: isHls
+        ? `/api/nexttopper?view=playlist&u=${encodeURIComponent(url)}`
+        : isMp4
+          ? `/api/media?url=${encodeURIComponent(url)}`
+          : url,
+      via: "browser-direct",
+    };
+  };
+
+  // A challenged upstream can leave every relay hanging. Start all hops
+  // together with one bounded wait instead of walking six 12-second
+  // timeouts serially; the first usable public stream wins.
+  const attempts = [];
   for (const target of tries) {
     for (const wrap of NT_PLAY_RELAYS) {
-      try {
-        const res = await fetch(wrap(target), { headers: { Accept: "application/json, */*" }, signal: ntAbort(12000) });
-        if (!res.ok) continue;
+      attempts.push((async () => {
+        const res = await fetch(wrap(target), { headers: { Accept: "application/json, */*" }, signal: ntAbort(6000) });
+        if (!res.ok) throw new Error(`Upstream answered ${res.status}`);
         const json = await res.json();
         const url = ntBrowserDeepUrl(json);
-        if (!url) continue;
-        const isHls = /\.m3u8($|\?)/i.test(url);
-        const isMp4 = /\.mp4($|\?)/i.test(url);
-        return {
-          success: true,
-          kind: isHls ? "hls" : isMp4 ? "mp4" : "file",
-          url,
-          // HLS must ride our playlist proxy (segment rewriting); an mp4
-          // rides the media relay. The proxy itself is served by the
-          // Worker, which CAN reach the CloudFront CDN even though it
-          // cannot reach the challenge-protected host.
-          proxyUrl: isHls
-            ? `/api/nexttopper?view=playlist&u=${encodeURIComponent(url)}`
-            : isMp4
-              ? `/api/media?url=${encodeURIComponent(url)}`
-              : url,
-          via: "browser-direct",
-        };
-      } catch {
-        /* next hop */
-      }
+        const result = url ? playable(url) : null;
+        if (!result) throw new Error("No playable stream in the upstream answer");
+        return result;
+      })());
     }
   }
-  if (direct && /\.m3u8($|\?)/i.test(direct))
-    return { success: true, kind: "hls", url: direct, proxyUrl: `/api/nexttopper?view=playlist&u=${encodeURIComponent(direct)}`, via: "browser-direct" };
-  return null;
+  // An explicit public file needs no resolver round trip at all.
+  const direct = q.get("file") || "";
+  if (direct && /\.m3u8($|\?)/i.test(direct)) {
+    const result = playable(direct);
+    if (result) attempts.push(Promise.resolve(result));
+  }
+  if (!attempts.length) return null;
+  try {
+    return await Promise.any(attempts);
+  } catch {
+    return null;
+  }
 }
 
 function ntAbort(ms) {
@@ -144,6 +160,69 @@ function ntAbort(ms) {
   } catch {
     return undefined;
   }
+}
+
+let hlsLibraryPromise = null;
+let dashLibraryPromise = null;
+
+/** Load an engine only when this lecture needs it. The old player loaded
+ * both 400–800 KB engines before the module could even resolve a stream. */
+function loadPlayerScript(src, globalName, timeoutMs = 7000) {
+  if (window[globalName]) return Promise.resolve(window[globalName]);
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector(`script[src="${src}"]`);
+    const script = existing || document.createElement("script");
+    let settled = false;
+    let timer;
+    const finish = (callback, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      callback(value);
+    };
+    script.onload = () => {
+      const library = window[globalName];
+      if (library) finish(resolve, library);
+      else finish(reject, new Error(`${globalName} did not initialize`));
+    };
+    script.onerror = () => finish(reject, new Error(`Failed to load ${src}`));
+    timer = setTimeout(() => {
+      if (!existing) script.remove();
+      finish(reject, new Error(`Timed out loading ${src}`));
+    }, timeoutMs);
+    if (!existing) {
+      script.src = src;
+      script.async = true;
+      script.setAttribute("fetchpriority", "high");
+      document.head.appendChild(script);
+    }
+  });
+}
+
+function ensureHls() {
+  if (window.Hls) return Promise.resolve(window.Hls);
+  if (!hlsLibraryPromise) {
+    hlsLibraryPromise = loadPlayerScript("/assets/vendor/hls.min.js", "Hls")
+      .then((library) => library || window.Hls)
+      .catch(() => {
+        hlsLibraryPromise = null; // retry remains possible on the retry button
+        return null;
+      });
+  }
+  return hlsLibraryPromise;
+}
+
+function ensureDash() {
+  if (window.dashjs) return Promise.resolve(window.dashjs);
+  if (!dashLibraryPromise) {
+    dashLibraryPromise = loadPlayerScript("/assets/vendor/dash.all.min.js", "dashjs")
+      .then((library) => library || window.dashjs)
+      .catch(() => {
+        dashLibraryPromise = null;
+        return null;
+      });
+  }
+  return dashLibraryPromise;
 }
 
 async function resolve() {
@@ -157,10 +236,13 @@ async function resolve() {
     download: q.get("download") || "",
     vdc: q.get("vdc") || "",
   });
-  let d = await fetch(`/api/nexttopper?${qs}`, { headers: { Accept: "application/json" } })
+  let d = await fetch(`/api/nexttopper?${qs}`, {
+    headers: { Accept: "application/json" },
+    signal: ntAbort(8000),
+  })
     .then((r) => r.json())
     .catch(() => null);
-  if (!d?.success && d?.needsDirect) {
+  if (!d?.success && (d?.needsDirect || !d)) {
     note("Seedha upstream se stream maang rahe hain…");
     d = (await ntBrowserResolvePlay()) || d;
   }
@@ -180,43 +262,67 @@ async function resolve() {
     return;
   }
   const src = d.proxyUrl || d.url;
-  if (d.kind === "dash" && window.dashjs) {
-    dash = dashjs.MediaPlayer().create();
-    dash.initialize(v, src, true);
-    spin(false);
-    note("Lecture ready hai (DASH)");
-    return;
+  // Only the engine for this lecture is downloaded. In particular, a DASH
+  // lecture must not pay for the HLS bundle (or vice versa).
+  const hlsLibrary = d.kind === "hls" ? ensureHls() : null;
+  if (d.kind === "dash") {
+    const dashjs = await ensureDash();
+    if (dashjs) {
+      dash = dashjs.MediaPlayer().create();
+      dash.initialize(v, src, true);
+      spin(false);
+      note("Lecture ready hai (DASH)");
+      return;
+    }
   }
-  if (d.kind === "hls" && window.Hls && Hls.isSupported()) {
-    hls = new Hls({ maxBufferLength: 30, capLevelToPlayerSize: false });
-    hls.loadSource(src);
-    hls.attachMedia(v);
-    hls.on(Hls.Events.MANIFEST_PARSED, (_e, data) => {
-      buildQuality(data.levels || []);
-      buildAudio();
-      v.play().catch(() => note("Play dabao — autoplay roka gaya hai."));
-    });
-    hls.on(Hls.Events.LEVEL_SWITCHED, (_e, data) => {
-      const l = hls.levels[data.level];
-      if (l) $("#ntwQualityBtn").textContent = hls.autoLevelEnabled ? "Auto" : `${l.height}p`;
-      buildAudio();
-    });
-    hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, buildAudio);
-    hls.on(Hls.Events.ERROR, (_e, data) => {
-      if (!data?.fatal) return;
-      if (data.type === Hls.ErrorTypes.NETWORK_ERROR && !recovered) {
-        recovered = true;
-        note("Network atka — stream phir se jod rahe hain…");
-        hls.startLoad();
-      } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !recovered) {
-        recovered = true;
-        note("Media error — recover kar rahe hain…");
-        hls.recoverMediaError();
-      } else {
-        spin(false);
-        note("Stream ruk gaya — ↻ se fresh try karo.");
-      }
-    });
+  if (d.kind === "hls") {
+    const Hls = await hlsLibrary;
+    if (Hls && Hls.isSupported()) {
+      // Start at the smallest rendition for a fast first frame, then let
+      // ABR move up. Capping to the element avoids fetching 720p on a phone.
+      hls = new Hls({
+        maxBufferLength: 20,
+        capLevelToPlayerSize: true,
+        startLevel: 0,
+        abrEwmaDefaultEstimate: 700000,
+        maxStarvationDelay: 2,
+        maxLoadingDelay: 2,
+      });
+      hls.on(Hls.Events.MANIFEST_PARSED, (_e, data) => {
+        buildQuality(data.levels || []);
+        buildAudio();
+        v.play().catch(() => note("Play dabao — autoplay roka gaya hai."));
+      });
+      hls.on(Hls.Events.LEVEL_SWITCHED, (_e, data) => {
+        const l = hls.levels[data.level];
+        if (l) $("#ntwQualityBtn").textContent = hls.autoLevelEnabled ? "Auto" : `${l.height}p`;
+        buildAudio();
+      });
+      hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, buildAudio);
+      hls.on(Hls.Events.ERROR, (_e, data) => {
+        if (!data?.fatal) return;
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR && !recovered) {
+          recovered = true;
+          note("Network atka — stream phir se jod rahe hain…");
+          hls.startLoad();
+        } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !recovered) {
+          recovered = true;
+          note("Media error — recover kar rahe hain…");
+          hls.recoverMediaError();
+        } else {
+          spin(false);
+          note("Stream ruk gaya — ↻ se fresh try karo.");
+        }
+      });
+      // Register first: a warm cache can answer the manifest in the same
+      // task, and missing MANIFEST_PARSED would leave the play button dead.
+      hls.loadSource(src);
+      hls.attachMedia(v);
+    } else {
+      // Native HLS (notably Safari) remains a no-library fallback.
+      v.src = src;
+      v.play().catch(() => {});
+    }
   } else {
     v.src = src;
     v.play().catch(() => {});
@@ -424,7 +530,8 @@ document.addEventListener("keydown", (e) => {
 });
 
 /* ---------- up next ---------- */
-(async () => {
+let upNextScheduled = false;
+async function loadUpNext() {
   if (!courseId) return;
   try {
     const d = await fetch(`/api/nexttopper?view=content&course=${encodeURIComponent(courseId)}&folder=${encodeURIComponent(folderId)}`, {
@@ -442,7 +549,17 @@ document.addEventListener("keydown", (e) => {
       })
     );
   } catch { /* sidebar is garnish */ }
-})();
+}
+function scheduleUpNext() {
+  if (upNextScheduled) return;
+  upNextScheduled = true;
+  const run = () => loadUpNext().catch(() => {});
+  if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(run, { timeout: 2500 });
+  else setTimeout(run, 1200);
+}
+// The sidebar must never compete with the first manifest/segments.
+v.addEventListener("playing", scheduleUpNext, { once: true });
+setTimeout(scheduleUpNext, 5000);
 
 paintAudio();
 resolve();

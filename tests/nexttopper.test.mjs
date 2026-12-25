@@ -273,7 +273,7 @@ test("the dedicated /ntwatch player page carries the upgraded contract", async (
   for (const id of ["ntwVideo", "ntwAudioBadge", "ntwQualityMenu", "ntwAudioMenu", "ntwSpeedMenu", "ntwStats", "ntwUpNext"]) {
     assert.match(page, new RegExp(`id="${id}"`), `#${id} is missing from the player page`);
   }
-  assert.match(page, /\/assets\/ntwatch\.js/, "player script missing");
+  assert.match(page, /\/assets\/ntwatch\.js\?v=\d+/, "player script must bust the previous service-worker cache");
   assert.match(page, /\/assets\/ntwatch\.css/, "player styles missing");
   const js = await readFile(new URL("../public/assets/ntwatch.js", import.meta.url), "utf8");
   assert.match(js, /view: "play"/, "player must resolve streams via view=play");
@@ -578,6 +578,61 @@ test("the watch page resolves streams browser-direct when the server is challeng
   assert.ok(js.includes("ntBrowserResolvePlay"), "the player must try the upstream itself");
   assert.ok(js.includes("api/vc?"), "the player must ask the vc endpoint");
   assert.ok(js.includes("via: \"browser-direct\""), "the browser-resolved answer must be marked");
+});
+
+test("the watch page loads only the engine needed by the resolved stream", async () => {
+  const page = await readFile(new URL("../public/ntwatch.html", import.meta.url), "utf8");
+  assert.doesNotMatch(page, /<script src="\/assets\/vendor\/(?:hls|dash)/, "vendor engines must not block the initial HTML parse");
+  const js = await readFile(new URL("../public/assets/ntwatch.js", import.meta.url), "utf8");
+  assert.match(js, /d\.kind === "hls" \? ensureHls\(\)/, "HLS must be loaded for an HLS answer");
+  assert.match(js, /d\.kind === "dash"\)[\s\S]*?ensureDash\(\)/, "DASH must be loaded for a DASH answer");
+  assert.match(js, /startLevel: 0/, "the first frame should use the smallest rendition");
+  assert.match(js, /capLevelToPlayerSize: true/, "auto quality must not fetch oversized renditions");
+});
+
+test("the watch page defers the Up Next folder request until playback or idle", async () => {
+  const js = await readFile(new URL("../public/assets/ntwatch.js", import.meta.url), "utf8");
+  assert.match(js, /v\.addEventListener\("playing", scheduleUpNext/, "the sidebar must not compete with the first frame");
+  assert.match(js, /requestIdleCallback/, "the sidebar fallback should run when the browser is idle");
+  assert.match(js, /Promise\.any\(attempts\)/, "browser fallback hops must race instead of waiting serially");
+  assert.match(js, /ntAbort\(6000\)/, "each browser fallback hop needs a bounded wait");
+});
+
+test("a challenged VDC resolve races the fallback sources instead of walking them serially", async () => {
+  const realFetch = globalThis.fetch;
+  let relayFinished = false;
+  let alternateStartedBeforeRelayFinished = false;
+  const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (/apps\.nexthope\.sbs\/nexttopper\/api\/vc\?/.test(u)) {
+      return { ok: false, status: 403, headers: { get: () => "text/html" }, text: async () => "challenge" };
+    }
+    if (/nt\.streamfiles\.eu\.org\/proxy\.php\?action=get-video-drm/.test(u)) {
+      alternateStartedBeforeRelayFinished = !relayFinished;
+      await delay(10);
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => "application/json" },
+        url: u,
+        text: async () => JSON.stringify({ status: true, data: { link: { file_url: "https://dbil3go8szhu6.cloudfront.net/lecture.m3u8", token: "" } } }),
+      };
+    }
+    // Every public relay is slower than the alternate resolver. The old
+    // serial loop could not start the alternate until all of these finished.
+    await delay(80);
+    relayFinished = true;
+    return { ok: false, status: 403, headers: { get: () => "text/html" }, text: async () => "challenge" };
+  };
+  try {
+    const out = await call({ view: "play", course: "264", content: "35223", vdc: "4944397_0_9840629127634229" });
+    assert.equal(out.body.success, true, JSON.stringify(out.body));
+    assert.equal(out.body.via, "streamfiles-drm");
+    assert.equal(alternateStartedBeforeRelayFinished, true, "the alternate resolver must start while relays are still pending");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });
 
 test("the /ntdiag page carries the one-click upstream diagnosis contract", async () => {

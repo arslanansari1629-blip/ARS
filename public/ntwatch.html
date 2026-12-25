@@ -136,9 +136,9 @@
   </div>
 </footer>
 
-<script src="/assets/vendor/hls.min.js"></script>
-<script src="/assets/vendor/dash.all.min.js"></script>
-<script type="module" src="/assets/ntwatch.js"></script>
+<!-- Version the module URL so the previous service worker cannot serve its
+     cached player alongside this new HTML during the first post-deploy load. -->
+<script type="module" src="/assets/ntwatch.js?v=109"></script>
 <script type="module" src="/assets/shell.mjs"></script>
 <script type="module" src="/assets/ui.js"></script>
 <script type="module" src="/assets/telemetry.js"></script>
