@@ -302,6 +302,15 @@ document.getElementById("runSFDecode")?.addEventListener("click", runSFDecode);
 document.getElementById("runSF")?.addEventListener("click", runSF);
 document.getElementById("runSFNet")?.addEventListener("click", runSFNet);
 document.getElementById("runRaw")?.addEventListener("click", runRaw);
+// `?auto=decode` runs the decode on load and leaves every string in the
+// page as plain text, so the result can be read by fetching the rendered
+// page — no clicking needed when diagnosing from outside.
+try {
+  const auto = new URLSearchParams(location.search).get("auto");
+  if (auto === "decode") setTimeout(() => { runSFDecode(); }, 60);
+  else if (auto === "sf") setTimeout(() => { runSF(); }, 60);
+} catch { /* no URL API: buttons still work */ }
+
 document.getElementById("runAll").addEventListener("click", runAll);
 document.getElementById("runTree").addEventListener("click", () => { out.innerHTML = ""; runTree(); });
 document.getElementById("runPlay").addEventListener("click", () => { out.innerHTML = ""; runPlay(); });
