@@ -727,9 +727,19 @@ async function exportNtUrls() {
   button.disabled = true;
   button.textContent = "Export ho raha…";
   try {
-    const res = await fetch(`/api/nexttopper?view=export&course=${encodeURIComponent(course.id)}`);
-    const data = await res.json();
-    if (!data.success) throw new Error(data.error || `HTTP ${res.status}`);
+    // The server time-boxes each walk and resumes partial ones, so a big
+    // course completes over a few bounded requests instead of one long call.
+    let data = null;
+    for (let round = 0; round < 20; round++) {
+      const res = await fetch(`/api/nexttopper?view=export&course=${encodeURIComponent(course.id)}`);
+      data = await res.json();
+      if (!data.success) throw new Error(data.error || `HTTP ${res.status}`);
+      status.textContent = `Export progress: ${data.folderCount} folders · ${data.itemCount} items…${data.truncated ? " continuing" : ""}`;
+      if (!data.truncated) break;
+      await new Promise((r) => setTimeout(r, 400));
+    }
+    delete data._seen;
+    delete data._pending;
     data.course = { ...(data.course || {}), id: course.id, title: course.title };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);

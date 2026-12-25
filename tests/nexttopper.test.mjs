@@ -737,6 +737,10 @@ test("whole-course export walks folders and keeps every public URL", async () =>
     const partial = await ntExportCourse("264", { maxFolders: 1 });
     assert.equal(partial.truncated, true, "a folder cap must report a partial walk");
     assert.equal(partial.folderCount, 1);
+    const resumed = await ntExportCourse("264");
+    assert.equal(resumed.truncated, false, "the next run resumes the saved pending folders");
+    assert.equal(resumed.folderCount, 2);
+    assert.equal(resumed.itemCount, 3);
   } finally {
     globalThis.fetch = realFetch;
     resetNtCache();
