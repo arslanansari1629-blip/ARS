@@ -245,9 +245,31 @@ async function runSFDecode() {
   row("Bundle decode (sandboxed)", "chut-chatta-pro.js laa kar sandboxed iframe me string table solve kar rahe hain…", null);
   let code = "";
   try {
-    const res = await fetch(`${SF}/chut-chatta-pro.js`, { signal: abort(20000) });
-    code = await res.text();
-    row("bundle", `HTTP ${res.status} · ${code.length} bytes`, res.ok);
+    // Read it through OUR same-origin bounded probe. A direct cross-origin
+    // fetch is blocked by CORS in some browsers; the Worker can already
+    // reach this public host, and its slice= response gives us the exact
+    // bytes without asking the third-party site for anything new.
+    const chunks = [];
+    let at = 0;
+    let received = 0;
+    let expected = 0;
+    let lastStatus = 0;
+    while (at < 700000) {
+      const q = `/api/nexttopper?view=raw&path=${encodeURIComponent("/chut-chatta-pro.js")}&base=${encodeURIComponent(SF)}&slice=${at}:70000`;
+      const res = await fetch(q, { signal: abort(25000) });
+      lastStatus = res.status;
+      if (!res.ok) throw new Error(`probe HTTP ${res.status}`);
+      const data = await res.json();
+      if (!data.success || typeof data.slice !== "string") throw new Error(data.error || "probe did not return a slice");
+      chunks.push(data.slice);
+      received += data.slice.length;
+      expected = Number(data.bytes) || expected;
+      at += 70000;
+      if (received >= expected || data.slice.length < 70000) break;
+    }
+    code = chunks.join("");
+    if (!code) throw new Error("empty bundle");
+    row("bundle", `HTTP ${lastStatus} · ${code.length} bytes · same-origin slices`, true);
   } catch (err) {
     row("bundle", `error: ${String(err?.message || err).slice(0, 160)}`, false);
     return;
