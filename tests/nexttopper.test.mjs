@@ -744,6 +744,10 @@ test("whole-course export walks folders and keeps every public URL", async () =>
     assert.equal(resumed.truncated, false, "the next run resumes the saved pending folders");
     assert.equal(resumed.folderCount, 2);
     assert.equal(resumed.itemCount, 3);
+    resetStore();
+    const capped = await ntExportCourse("264", { maxFetches: 1 });
+    assert.equal(capped.folderCount, 1, "the subrequest budget stops the walk after one upstream call");
+    assert.equal(capped.truncated, true);
   } finally {
     globalThis.fetch = realFetch;
     resetNtCache();
