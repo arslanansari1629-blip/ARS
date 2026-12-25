@@ -730,6 +730,7 @@ async function exportNtUrls() {
     const res = await fetch(`/api/nexttopper?view=export&course=${encodeURIComponent(course.id)}`);
     const data = await res.json();
     if (!data.success) throw new Error(data.error || `HTTP ${res.status}`);
+    data.course = { ...(data.course || {}), id: course.id, title: course.title };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");

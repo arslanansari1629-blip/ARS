@@ -712,9 +712,6 @@ test("whole-course export walks folders and keeps every public URL", async () =>
   const videoRow = { entity_id: "36897", data: { title: "Arithmetic Progression L1", file_type: 2, download_urls: JSON.stringify([{ title: "240", url: "https://dylnd2lqy6eys.cloudfront.net/file_library/videos/download/4957266/x_240" }]) } };
   globalThis.fetch = async (url, opts = {}) => {
     const u = String(url);
-    if (u.includes("course-details")) {
-      return { ok: true, status: 200, text: async () => JSON.stringify({ data: { title: "10TH Abhay Batch" } }) };
-    }
     assert.match(u, /nt\.streamfiles\.eu\.org\/proxy\.php\?action=all-content/);
     const body = JSON.parse(opts.body || "{}");
     const rows = body.folder_id === "0"
@@ -725,7 +722,8 @@ test("whole-course export walks folders and keeps every public URL", async () =>
   try {
     const out = await ntExportCourse("264");
     assert.equal(out.success, true);
-    assert.equal(out.course.title, "10TH Abhay Batch");
+    assert.equal(out.course.id, "264");
+    assert.equal(out.truncated, false);
     assert.equal(out.folderCount, 2, "root plus the Lecture folder");
     assert.equal(out.itemCount, 3, "the folder + PDF at root and the video inside Lecture");
     const pdf = out.items.find((i) => i.id === "36948");
@@ -735,6 +733,10 @@ test("whole-course export walks folders and keeps every public URL", async () =>
     assert.equal(video.folder, "Lecture");
     assert.match(video.urls[0], /cloudfront\.net\/file_library/);
     assert.deepEqual(out.errors, []);
+    resetNtCache();
+    const partial = await ntExportCourse("264", { maxFolders: 1 });
+    assert.equal(partial.truncated, true, "a folder cap must report a partial walk");
+    assert.equal(partial.folderCount, 1);
   } finally {
     globalThis.fetch = realFetch;
     resetNtCache();
