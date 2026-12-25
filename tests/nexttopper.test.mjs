@@ -528,3 +528,52 @@ test("the page paints its remembered catalogue instantly and keeps it when the n
   assert.ok(js.includes("saved list"), "a failed refresh must keep the remembered grid on screen");
   assert.match(js, /Dobara try karo/, "a hard failure must offer a retry button");
 });
+
+test("playlist rewrite sends segments straight to the media relay — only playlists recurse", () => {
+  const out = rewriteNtPlaylist(
+    "#EXTM3U\n#EXTINF:8.0,\nseg_1_72003.ts\n#EXTINF:8.0,\nseg_1_72004.m4s\nindex_2.m3u8\n",
+    "https://dbil3go8szhu6.cloudfront.net/x/index_1.m3u8"
+  );
+  assert.match(out, /\/api\/media\?url=[^\n]*seg_1_72003\.ts/, "a .ts segment must ride the media relay, not the playlist proxy");
+  assert.match(out, /\/api\/media\?url=[^\n]*seg_1_72004\.m4s/, "a .m4s segment must ride the media relay");
+  assert.match(out, /\/api\/nexttopper\?view=playlist&u=[^\n]*index_2\.m3u8/, "a child playlist must recurse through the playlist proxy");
+});
+
+test("the content view hands the browser BOTH the GET form and the POST spec", async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: false, status: 403, headers: { get: () => "text/html" }, text: async () => "Just a moment..." });
+  try {
+    resetNtCache();
+    const out = await call({ view: "content", course: "264", folder: "23538" });
+    assert.equal(out.body.success, false);
+    assert.equal(out.body.needsDirect, true);
+    assert.ok(Array.isArray(out.body.directUrls) && out.body.directUrls.length === 1, "the GET form must ride along");
+    assert.ok(Array.isArray(out.body.directPosts) && out.body.directPosts.length === 1, "the POST spec must ride along");
+    assert.match(out.body.directPosts[0].url, /apps\.nexthope\.sbs\/nexttopper\/api\/all-content$/);
+    assert.equal(out.body.directPosts[0].body.course_id, "264");
+    assert.equal(out.body.directPosts[0].body.folder_id, "23538");
+  } finally {
+    globalThis.fetch = realFetch;
+    resetNtCache();
+  }
+});
+
+test("the play view hands the browser the vc url when the Worker is challenged", async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: false, status: 403, headers: { get: () => "text/html" }, text: async () => "Just a moment..." });
+  try {
+    const out = await call({ view: "play", vdc: "4960144_0_9128977881785673" });
+    assert.equal(out.body.success, false);
+    assert.equal(out.body.needsDirect, true, "a challenged resolve must ask the browser to try itself");
+    assert.ok(out.body.directUrls.some((u) => /\/api\/vc\?4960144_0_9128977881785673$/.test(u)), "the exact vc url must ride along");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("the watch page resolves streams browser-direct when the server is challenged", async () => {
+  const js = await readFile(new URL("../public/assets/ntwatch.js", import.meta.url), "utf8");
+  assert.ok(js.includes("ntBrowserResolvePlay"), "the player must try the upstream itself");
+  assert.ok(js.includes("api/vc?"), "the player must ask the vc endpoint");
+  assert.ok(js.includes("via: \"browser-direct\""), "the browser-resolved answer must be marked");
+});

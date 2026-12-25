@@ -59,6 +59,93 @@ function audioReport() {
 }
 
 /* ---------- stream loading ---------- */
+
+/* The Nexthope host's Cloudflare zone challenges datacenter IPs (our
+   Worker gets "Just a moment...") but answers a residential browser
+   directly — verified live: /api/vc hands back plain JSON. So when the
+   server's resolve fails, this player asks the upstream ITSELF, in the
+   browser, and builds the same answer the server would have built. */
+const NT_PLAY_RELAYS = [
+  (u) => u,
+  (u) => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
+  (u) => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}`,
+];
+
+function ntBrowserDeepUrl(node, depth = 0) {
+  if (!node || depth > 6) return "";
+  if (typeof node === "string") return /^https?:\/\/\S+\.(?:m3u8|mpd|mp4|pdf)(?:\?\S*)?$/i.test(node.trim()) ? node.trim() : "";
+  if (Array.isArray(node)) {
+    for (const x of node) {
+      const hit = ntBrowserDeepUrl(x, depth + 1);
+      if (hit) return hit;
+    }
+    return "";
+  }
+  if (typeof node === "object") {
+    for (const k of ["file_url", "url", "m3u8_url", "stream_url", "link"]) {
+      const hit = ntBrowserDeepUrl(node[k], depth + 1);
+      if (hit) return hit;
+    }
+    for (const val of Object.values(node)) {
+      const hit = ntBrowserDeepUrl(val, depth + 1);
+      if (hit) return hit;
+    }
+  }
+  return "";
+}
+
+async function ntBrowserResolvePlay() {
+  const vdcId = q.get("vdc") || "";
+  const tries = [];
+  if (vdcId) tries.push(`https://apps.nexthope.sbs/nexttopper/api/vc?${encodeURIComponent(vdcId)}`);
+  if (courseId && contentId)
+    tries.push(
+      `https://apps.nexthope.sbs/nexttopper/api/content-details?course_id=${encodeURIComponent(courseId)}&content_id=${encodeURIComponent(contentId)}&parent_course_id=0&vdc_id=${encodeURIComponent(vdcId)}`
+    );
+  const direct = q.get("file") || "";
+  for (const target of tries) {
+    for (const wrap of NT_PLAY_RELAYS) {
+      try {
+        const res = await fetch(wrap(target), { headers: { Accept: "application/json, */*" }, signal: ntAbort(12000) });
+        if (!res.ok) continue;
+        const json = await res.json();
+        const url = ntBrowserDeepUrl(json);
+        if (!url) continue;
+        const isHls = /\.m3u8($|\?)/i.test(url);
+        const isMp4 = /\.mp4($|\?)/i.test(url);
+        return {
+          success: true,
+          kind: isHls ? "hls" : isMp4 ? "mp4" : "file",
+          url,
+          // HLS must ride our playlist proxy (segment rewriting); an mp4
+          // rides the media relay. The proxy itself is served by the
+          // Worker, which CAN reach the CloudFront CDN even though it
+          // cannot reach the challenge-protected host.
+          proxyUrl: isHls
+            ? `/api/nexttopper?view=playlist&u=${encodeURIComponent(url)}`
+            : isMp4
+              ? `/api/media?url=${encodeURIComponent(url)}`
+              : url,
+          via: "browser-direct",
+        };
+      } catch {
+        /* next hop */
+      }
+    }
+  }
+  if (direct && /\.m3u8($|\?)/i.test(direct))
+    return { success: true, kind: "hls", url: direct, proxyUrl: `/api/nexttopper?view=playlist&u=${encodeURIComponent(direct)}`, via: "browser-direct" };
+  return null;
+}
+
+function ntAbort(ms) {
+  try {
+    return typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function resolve() {
   spin(true);
   note("Stream taiyaar kar rahe hain…");
@@ -69,10 +156,16 @@ async function resolve() {
     file: q.get("file") || "",
     vdc: q.get("vdc") || "",
   });
-  const d = await fetch(`/api/nexttopper?${qs}`, { headers: { Accept: "application/json" } }).then((r) => r.json()).catch(() => null);
+  let d = await fetch(`/api/nexttopper?${qs}`, { headers: { Accept: "application/json" } })
+    .then((r) => r.json())
+    .catch(() => null);
+  if (!d?.success && d?.needsDirect) {
+    note("Seedha upstream se stream maang rahe hain…");
+    d = (await ntBrowserResolvePlay()) || d;
+  }
   if (!d?.success) {
     spin(false);
-    note(`Yeh lecture abhi play nahi ho raha: ${d?.error || "stream nahi mila"}`);
+    note(`Yeh lecture abhi play nahi ho raha: ${d?.error || "stream nahi mila"} — ↻ se try karo.`);
     return;
   }
   if (d.kind === "youtube") {

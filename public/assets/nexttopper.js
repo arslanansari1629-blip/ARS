@@ -114,12 +114,23 @@ function ntBrowserItem(raw = {}) {
   };
 }
 
-/** Try the direct URLs in the browser; return the first JSON that lands. */
-async function ntDirectFetch(urls) {
-  for (const target of urls || []) {
+/** Try the direct URLs in the browser; return the first JSON that lands.
+ * `targets` may be plain URL strings (GET) or {url, body} post specs —
+ * the upstream's own app POSTs the folder tree, so both forms are tried. */
+async function ntDirectFetch(urls, posts) {
+  const tries = [];
+  for (const target of urls || []) tries.push({ url: target, method: "GET" });
+  for (const p of posts || []) if (p && p.url) tries.push({ url: p.url, method: "POST", body: p.body || {} });
+  for (const t of tries) {
     for (const wrap of NT_DIRECT_RELAYS) {
       try {
-        const res = await fetch(wrap(target), { headers: { Accept: "application/json, */*" }, signal: ntTimeoutSignal(12000) });
+        const opts = { headers: { Accept: "application/json, */*" }, signal: ntTimeoutSignal(12000) };
+        if (t.method === "POST") {
+          opts.method = "POST";
+          opts.headers = { "Content-Type": "application/json", Accept: "application/json, */*" };
+          opts.body = JSON.stringify(t.body);
+        }
+        const res = await fetch(wrap(t.url), opts);
         if (!res.ok) continue;
         const json = await res.json();
         if (json && typeof json === "object") return json;
@@ -235,6 +246,32 @@ function renderGrid() {
 }
 
 const CAT_CACHE_KEY = "arsvibe.nt.catalogue.v1";
+const TREE_CACHE_KEY = "arsvibe.nt.tree.v1";
+function rememberTree(courseId, folderId, items) {
+  try {
+    const all = JSON.parse(localStorage.getItem(TREE_CACHE_KEY) || "{}") || {};
+    all[`${courseId}:${folderId}`] = { at: Date.now(), items: items.slice(0, 300) };
+    // keep the newest ~40 folders; a tree this big already fits the quota
+    const keys = Object.keys(all);
+    if (keys.length > 40) {
+      keys.sort((a, b) => (all[a].at || 0) - (all[b].at || 0));
+      for (const k of keys.slice(0, keys.length - 40)) delete all[k];
+    }
+    localStorage.setItem(TREE_CACHE_KEY, JSON.stringify(all));
+  } catch {
+    /* storage unavailable — the tree still loads */
+  }
+}
+function recallTree(courseId, folderId) {
+  try {
+    const all = JSON.parse(localStorage.getItem(TREE_CACHE_KEY) || "{}") || {};
+    const hit = all[`${courseId}:${folderId}`];
+    if (hit && Array.isArray(hit.items) && hit.items.length) return hit.items;
+  } catch {
+    /* unreadable — ignore */
+  }
+  return [];
+}
 function rememberCatalogue(list) {
   try {
     localStorage.setItem(CAT_CACHE_KEY, JSON.stringify({ at: Date.now(), items: list.slice(0, 400) }));
@@ -371,17 +408,38 @@ function itemHtml(item) {
 async function loadFolder() {
   renderCrumbs();
   const folder = folderPath[folderPath.length - 1];
-  $("#ntContentStatus").textContent = "Loading…";
-  $("#ntContent").innerHTML = Array.from({ length: 6 }, () => `<div class="nt-skel"></div>`).join("");
+  // Instant paint: the tree this browser saw last time goes up immediately.
+  const remembered = recallTree(course.id, folder.id);
+  if (remembered.length) {
+    folderItems = remembered;
+    $("#ntContentStatus").textContent = `${remembered.length} item${remembered.length === 1 ? "" : "s"} · saved`;
+    $("#ntContent").innerHTML = folderItems.map(itemHtml).join("");
+    $("#ntContent").querySelectorAll("[data-item]").forEach((el) => {
+      const item = folderItems.find((x) => x.id === el.dataset.item);
+      const act = () => item && openItem(item);
+      el.addEventListener("click", act);
+      el.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") act();
+      });
+    });
+  } else {
+    $("#ntContentStatus").textContent = "Loading…";
+    $("#ntContent").innerHTML = Array.from({ length: 6 }, () => `<div class="nt-skel"></div>`).join("");
+  }
   try {
     let d = await api(`view=content&course=${encodeURIComponent(course.id)}&folder=${encodeURIComponent(folder.id)}`);
-    if (!d.success && d.needsDirect && Array.isArray(d.directUrls) && d.directUrls.length) {
+    if (!d.success && d.needsDirect) {
       // Same story as the catalogue: the browser can reach the host the
-      // Worker cannot. An empty list from there is the same "empty" the
-      // server would have reported.
-      const live = ntBrowserItemList(await ntDirectFetch(d.directUrls));
-      if (live.length) d = { success: true, total: live.length, items: live };
-      else if (d.status) d = { success: false, empty: true };
+      // Worker cannot — and unlike the Worker, it can POST too (their app
+      // posts this call). Try the GET form and the POST form, direct and
+      // through the relays, in turn.
+      const live = ntBrowserItemList(await ntDirectFetch(d.directUrls, d.directPosts));
+      if (live.length) {
+        d = { success: true, total: live.length, items: live };
+        rememberTree(course.id, folder.id, live);
+      } else if (d.status) {
+        d = { success: false, empty: true };
+      }
     }
     if (!d.success) {
       folderItems = [];
@@ -392,6 +450,7 @@ async function loadFolder() {
       return;
     }
     folderItems = d.items;
+    rememberTree(course.id, folder.id, d.items);
     $("#ntContentStatus").textContent = `${d.total} item${d.total === 1 ? "" : "s"}`;
     $("#ntContent").innerHTML = folderItems.map(itemHtml).join("");
     $("#ntContent").querySelectorAll("[data-item]").forEach((el) => {
@@ -402,9 +461,14 @@ async function loadFolder() {
         if (e.key === "Enter") act();
       });
     });
-  } catch {
+  } catch (err) {
+    const why = String(err?.message || err || "").slice(0, 120);
+    if (folderItems.length) {
+      $("#ntContentStatus").textContent = `${folderItems.length} item${folderItems.length === 1 ? "" : "s"} · saved list — refresh nahi hua: ${why || "connection"}`;
+      return;
+    }
     $("#ntContentStatus").textContent = "";
-    $("#ntContent").innerHTML = `<div class="nt-empty">Content load nahi hua — connection check karo.</div>`;
+    $("#ntContent").innerHTML = `<div class="nt-empty">Content load nahi hua — ${why || "connection check karo"}.</div>`;
   }
 }
 
@@ -466,6 +530,29 @@ function stopPlayer() {
   v.hidden = false;
 }
 
+function ntBrowserDeepFind(node, depth = 0) {
+  if (!node || depth > 6) return "";
+  if (typeof node === "string") return /^https?:\/\/\S+\.(?:m3u8|mpd|mp4|pdf)(?:\?\S*)?$/i.test(node.trim()) ? node.trim() : "";
+  if (Array.isArray(node)) {
+    for (const x of node) {
+      const hit = ntBrowserDeepFind(x, depth + 1);
+      if (hit) return hit;
+    }
+    return "";
+  }
+  if (typeof node === "object") {
+    for (const k of ["file_url", "url", "m3u8_url", "stream_url", "link"]) {
+      const hit = ntBrowserDeepFind(node[k], depth + 1);
+      if (hit) return hit;
+    }
+    for (const val of Object.values(node)) {
+      const hit = ntBrowserDeepFind(val, depth + 1);
+      if (hit) return hit;
+    }
+  }
+  return "";
+}
+
 async function openItem(item) {
   if (item.kind === "folder") {
     folderPath = [...folderPath, { id: item.id, name: item.title }];
@@ -475,9 +562,16 @@ async function openItem(item) {
   if (item.kind === "pdf") {
     $("#ntContentStatus").textContent = "PDF ka address la rahe hain…";
     try {
-      const d = await api(
+      let d = await api(
         `view=play&course=${encodeURIComponent(course.id)}&content=${encodeURIComponent(item.id)}&file=${encodeURIComponent(item.fileUrl || "")}`
       );
+      if (!d.success && d.needsDirect) {
+        // The upstream's content-details endpoint answers a browser even
+        // when it challenges the Worker — ask it directly for the PDF.
+        const json = await ntDirectFetch(d.directUrls, d.directPosts);
+        const url = ntBrowserDeepFind(json);
+        if (url) d = { success: true, kind: "pdf", url, proxyUrl: `/api/media?url=${encodeURIComponent(url)}` };
+      }
       if (!d.success || !(d.proxyUrl || d.url)) throw new Error(d.error || "no address");
       window.open(d.proxyUrl || d.url, "_blank", "noopener");
       $("#ntContentStatus").textContent = "";
