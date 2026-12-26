@@ -48,6 +48,7 @@
 .ntw-note { font-size: 12.5px; color: var(--ink-3); margin: 10px 0 0; }
 .ntw-title { font-size: clamp(20px, 3.4vw, 28px); margin: 6px 0 2px; letter-spacing: -.02em; }
 .ntw-sub { color: var(--ink-3); font-size: 13px; margin: 0; }
+.ntw-player-url { margin-top: 6px; overflow-wrap: anywhere; word-break: break-all; }
 .ntw-side h3 { margin: 4px 0 10px; }
 .ntw-next { display: grid; gap: 10px; }
 .ntw-nextitem { display: flex; flex-direction: column; gap: 4px; background: var(--card); border: 1.5px solid var(--rule); border-radius: 15px; padding: 10px; cursor: pointer; text-align: left; font: inherit; color: var(--ink); }

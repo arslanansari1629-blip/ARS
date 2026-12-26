@@ -6,7 +6,7 @@
 <title>Watch — Next Toppers · ArsVibe</title>
 <meta name="description" content="Watch Next Toppers lectures in the upgraded ArsVibe player — quality, speed, audio and resume." />
 <meta name="theme-color" content="#062e2b" />
-<link rel="canonical" href="https://arsvibe-pw-sepia.vercel.app/ntwatch" />
+<link rel="canonical" href="https://arsvibe.vercel.app/ntwatch" />
 <link rel="stylesheet" href="/assets/arsvibe.css" />
 <link rel="stylesheet" href="/assets/ntwatch.css" />
 <link rel="icon" href="/assets/icon.svg" type="image/svg+xml" />
@@ -120,6 +120,7 @@
         <p class="ntw-note" id="ntwNote" role="status" aria-live="polite">Stream taiyaar kar rahe hain…</p>
         <h1 class="ntw-title" id="ntwTitle">Lecture</h1>
         <p class="ntw-sub" id="ntwMeta"></p>
+        <p class="ntw-sub ntw-player-url" id="ntwPlayerUrl"></p>
       </div>
       <aside class="ntw-side">
         <h3>Up next in this folder</h3>
@@ -138,7 +139,7 @@
 
 <!-- Version the module URL so the previous service worker cannot serve its
      cached player alongside this new HTML during the first post-deploy load. -->
-<script type="module" src="/assets/ntwatch.js?v=109"></script>
+<script type="module" src="/assets/ntwatch.js?v=110"></script>
 <script type="module" src="/assets/shell.mjs"></script>
 <script type="module" src="/assets/ui.js"></script>
 <script type="module" src="/assets/telemetry.js"></script>

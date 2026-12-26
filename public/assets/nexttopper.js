@@ -4,24 +4,18 @@
    empty (say so, no retry loop), a leaf can be a PDF/test (say what
    it is), and a video can be VdoCipher-sealed (say that too). */
 
+import { ntApiRequest, ntTimeoutSignal, ntPlayerUrl } from "./nt-api.js";
+
 const $ = (s) => document.querySelector(s);
 const api = async (qs) => {
-  // Robust against a non-JSON answer (a maintenance wall, an HTML error
-  // page, a dropped connection): every one of those used to throw here
-  // and dump the whole catalogue into the catch's "load nahi hua" even
-  // though the server itself was fine.
+  // Race the Vercel deployment and the main Worker. A login/SSO HTML page or
+  // a dropped connection is rejected by the shared transport; valid empty or
+  // locked JSON is still a useful answer and is returned to the UI.
   try {
-    const res = await fetch(`/api/nexttopper?${qs}`, { headers: { Accept: "application/json" }, signal: ntTimeoutSignal(25000) });
-    const text = await res.text();
-    try {
-      const json = JSON.parse(text);
-      if (json && typeof json === "object") return json;
-    } catch {
-      /* fall through */
-    }
-    return { success: false, error: `Server ne ghalat jawab diya (${res.status})` };
+    const { data } = await ntApiRequest(`/api/nexttopper?${qs}`, { timeoutMs: 8000, allowFailure: true });
+    return data;
   } catch (err) {
-    return { success: false, error: String(err?.message || err).slice(0, 120) };
+    return { success: false, error: String(err?.message || err).slice(0, 160) };
   }
 };
 
@@ -38,16 +32,6 @@ const NT_DIRECT_RELAYS = [
   (u) => `https://corsproxy.io/?url=${encodeURIComponent(u)}`,
   (u) => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}`,
 ];
-
-/** AbortSignal.timeout is missing on older browsers — a bare call would
- * throw and silently kill every direct-fetch attempt. Guard it. */
-function ntTimeoutSignal(ms) {
-  try {
-    return typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined;
-  } catch {
-    return undefined;
-  }
-}
 
 function ntBrowserClass(title) {
   const t = String(title || "");
@@ -696,7 +680,7 @@ async function openItem(item) {
     return;
   }
   if (item.kind === "pdf") {
-    if (item.locked && !item.fileUrl && !item.downloadUrl) {
+    if (item.locked && !item.purchased) {
       const status = $("#ntContentStatus");
       status.textContent = "Ye PDF upstream par locked hai (purchase required). ";
       if (item.dynamicLink) {
@@ -712,7 +696,7 @@ async function openItem(item) {
     $("#ntContentStatus").textContent = "PDF ka address la rahe hain…";
     try {
       let d = await api(
-        `view=play&course=${encodeURIComponent(course.id)}&content=${encodeURIComponent(item.id)}&file=${encodeURIComponent(item.fileUrl || "")}&download=${encodeURIComponent(item.downloadUrl || "")}&locked=${item.locked ? "1" : "0"}&dynamic=${encodeURIComponent(item.dynamicLink || "")}`
+        `view=play&course=${encodeURIComponent(course.id)}&content=${encodeURIComponent(item.id)}&file=${encodeURIComponent(item.fileUrl || "")}&download=${encodeURIComponent(item.downloadUrl || "")}&locked=${item.locked ? "1" : "0"}&purchased=${item.purchased ? "1" : "0"}&dynamic=${encodeURIComponent(item.dynamicLink || "")}`
       );
       if (!d.success && d.needsDirect) {
         // The upstream's content-details endpoint answers a browser even
@@ -733,9 +717,15 @@ async function openItem(item) {
     $("#ntContentStatus").textContent = "Tests abhi ArsVibe par nahi chalte — yeh sirf listing hai.";
     return;
   }
+  // A lock is an authorization boundary, not a metadata detail. Never open
+  // the direct-file/browser-resolver path for an unpurchased locked leaf.
+  if (item.locked && !item.purchased) {
+    $("#ntContentStatus").textContent = "Ye content upstream par locked hai (purchase required).";
+    return;
+  }
   // video → the dedicated upgraded player page (quality / speed /
-  // audio menus, stream console, resume, up-next). The batch page
-  // stays a catalogue; playback lives on /ntwatch.
+  // audio menus, stream console, resume, up-next). Production catalogues
+  // hand playback to the requested Vercel player; local dev stays local.
   const folder = folderPath[folderPath.length - 1];
   const qs = new URLSearchParams({
     course: course.id,
@@ -746,8 +736,10 @@ async function openItem(item) {
     title: item.title,
     folder: folder?.id || "0",
     courseTitle: course.title || "",
+    locked: item.locked ? "1" : "0",
+    purchased: item.purchased ? "1" : "0",
   });
-  location.href = `/ntwatch?${qs}`;
+  location.href = ntPlayerUrl(qs.toString(), "/ntwatch");
 }
 
 /* ---------------- wiring ---------------- */

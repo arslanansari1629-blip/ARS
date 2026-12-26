@@ -17,6 +17,7 @@ import {
   resetNtCache,
   ntExportCourse,
   rewriteNtPlaylist,
+  rewriteNtDash,
   splitNtCourseId,
 } from "../lib/nexttopper.mjs";
 import { resetStore } from "../lib/store.mjs";
@@ -280,7 +281,25 @@ test("the dedicated /ntwatch player page carries the upgraded contract", async (
   assert.match(js, /audioTracks/, "player must surface split audio tracks when upstream ships them");
   assert.match(js, /POS_KEY/, "player must persist resume position");
   const catalogue = await readFile(new URL("../public/assets/nexttopper.js", import.meta.url), "utf8");
-  assert.match(catalogue, /\/ntwatch\?/, "catalogue video clicks must open the dedicated player page");
+  assert.match(catalogue, /ntPlayerUrl/, "catalogue video clicks must use the dedicated player URL helper");
+  assert.match(catalogue, /"\/ntwatch"/, "the dedicated player path must remain /ntwatch");
+});
+
+test("DASH manifests rewrite media and init URLs without eating template tokens", () => {
+  const mpd = '<MPD><Period><Representation><BaseURL>https://cdn.cloudfront.net/v/360/</BaseURL><SegmentTemplate initialization="init.mp4" media="seg_$Number$.m4s"/><SegmentList><Initialization sourceURL="list-init.mp4"/><SegmentURL media="list-1.m4s"/></SegmentList></Representation></Period></MPD>';
+  const out = rewriteNtDash(mpd, "https://cdn.cloudfront.net/v/master.mpd");
+  assert.match(out, /<BaseURL>https:\/\/cdn\.cloudfront\.net\/v\/360\/<\/BaseURL>/);
+  assert.match(out, /initialization="\/api\/media\?url=[^"]*init\.mp4"/);
+  assert.match(out, /media="\/api\/media\?url=[^"]*seg_\$Number\$\.m4s"/);
+  assert.match(out, /sourceURL="\/api\/media\?url=[^"]*list-init\.mp4"/);
+  assert.match(out, /media="\/api\/media\?url=[^"]*list-1\.m4s"/);
+});
+
+test("a DASH play plan uses the Next Toppers playlist proxy", async () => {
+  const out = await call({ view: "play", file: "https://d123.cloudfront.net/x/master.mpd" });
+  assert.equal(out.body.success, true);
+  assert.equal(out.body.kind, "dash");
+  assert.match(out.body.proxyUrl, /view=playlist&u=/);
 });
 
 test("the raw probe refuses to wander off the NT tree", async () => {
@@ -512,7 +531,9 @@ test("the heal view refuses junk without poisoning anything", async () => {
 test("the page reports its live fetch back (self-heal) and survives AbortSignal-less browsers", async () => {
   const js = await readFile(new URL("../public/assets/nexttopper.js", import.meta.url), "utf8");
   assert.match(js, /view=heal/, "the page must report its live catalogue to the server");
-  assert.match(js, /AbortSignal\.timeout \?/, "AbortSignal.timeout must be feature-detected");
+  const transport = await readFile(new URL("../public/assets/nt-api.js", import.meta.url), "utf8");
+  assert.match(transport, /typeof AbortSignal !== "undefined" && AbortSignal\.timeout/, "AbortSignal.timeout must be feature-detected");
+  assert.match(transport, /AbortController/, "older browsers need the controller fallback");
   assert.match(js, /corsproxy\.io/, "the browser relay list must carry more than one relay");
 });
 
@@ -520,7 +541,7 @@ test("the SW serves the Next Toppers module network-first — a stale cached cop
   const sw = await readFile(new URL("../public/sw.js", import.meta.url), "utf8");
   assert.match(sw, /isFreshAsset/, "the sw must name the fresh-asset pair");
   assert.ok(sw.includes("nexttopper.js") && sw.includes("nexttopper.css"), "nexttopper.js/.css must be the network-first assets");
-  assert.match(sw, /const VERSION = "arsvibe-v10[2-9]"/, "the SW version must be bumped");
+  assert.match(sw, /const VERSION = "arsvibe-v(?:10[2-9]|1\d+)"/, "the SW version must be bumped");
 });
 
 test("the page paints its remembered catalogue instantly and keeps it when the network fails", async () => {
@@ -724,6 +745,35 @@ test("the alternate source route POSTs the public proxy contract and normalises 
     assert.equal(calls[0].body.folder_id, "0");
   } finally {
     globalThis.fetch = realFetch;
+  }
+});
+
+test("the requested lecture fixture keeps its ids and resolves an authorised HLS plan", async () => {
+  const realFetch = globalThis.fetch;
+  const seen = [];
+  globalThis.fetch = async (url) => {
+    seen.push(String(url));
+    return {
+      ok: true,
+      status: 200,
+      headers: { get: () => "application/json" },
+      url: String(url),
+      text: async () => JSON.stringify({ data: { data: { link: { file_url: "https://dbil3go8szhu6.cloudfront.net/lecture.m3u8", token: "" } } } }),
+    };
+  };
+  try {
+    resetNtCache();
+    const out = await call({
+      view: "play", course: "264", folder: "23538", content: "35223",
+      vdc: "4944397_0_9840629127634229", locked: "0", purchased: "0",
+    });
+    assert.equal(out.body.success, true);
+    assert.equal(out.body.kind, "hls");
+    assert.match(out.body.proxyUrl, /view=playlist&u=/);
+    assert.ok(seen.some((url) => url.includes("4944397_0_9840629127634229")), "the exact VDC id must reach the authorised resolver");
+  } finally {
+    globalThis.fetch = realFetch;
+    resetNtCache();
   }
 });
 

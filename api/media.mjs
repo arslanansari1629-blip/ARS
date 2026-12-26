@@ -20,6 +20,10 @@ const ALLOWED = [
   // The Allen section's upstream (catalogue/assets relay for /allen).
   "streamhope.cc.cd",
   "nexthope.sbs",
+  // Next Toppers playback hosts (also used by the NT playlist rewriter).
+  "vdocipher.com",
+  "classplusapp.com",
+  "amazonaws.com",
   // Allen's own asset/stream CDN (lecture thumbnails, resolved streams).
   "allen.in",
   // Allen's live platform host and its segment CDNs.
@@ -33,8 +37,13 @@ const UA =
 
 function allowed(url) {
   try {
-    const host = new URL(url).hostname;
-    return ALLOWED.some((h) => host === h || host.endsWith(`.${h}`) || host.includes(h));
+    const host = new URL(url).hostname.toLowerCase();
+    return ALLOWED.some((h) => {
+      // Keep the historical penpencil TLD support without allowing a host
+      // such as evilcloudfront.net to pass a substring check.
+      if (h === "penpencil") return /(^|\.)penpencil\.[a-z]{2,}$/i.test(host);
+      return host === h || host.endsWith(`.${h}`);
+    });
   } catch {
     return false;
   }

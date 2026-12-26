@@ -31,7 +31,7 @@
    module with no way to notice: the deploy succeeds, the file on the server is
    new, and the browser never asks for it again. That is what "I fixed it but you
    still see the old behaviour" looks like — twice, in this project's history. */
-const VERSION = "arsvibe-v109";
+const VERSION = "arsvibe-v110";
 const SHELL_CACHE = `${VERSION}-shell`;
 const PAGE_CACHE = `${VERSION}-pages`;
 const FILE_CACHE = `${VERSION}-files`;
@@ -54,16 +54,16 @@ const SHELL_ASSETS = [
   // Progress is read on the dashboard and the board, needs no request to be
   // useful, and is small enough to pre-cache with the shell.
   "/assets/progress.js",
-  // The playback engines: a first-ever lecture visit should not spend its
-  // startup budget downloading the player library itself.
-  "/assets/vendor/hls.min.js",
-  "/assets/vendor/dash.all.min.js",
+  // Playback engines are deliberately loaded on demand, not during every
+  // service-worker install. The first real player request caches them at
+  // runtime; this keeps the 400–800 KB bundles off the critical path.
   // Wave nine IGNITION: the home hero's burnout synth + cockpit. In the
   // shell so the first-touch blast never waits on the network.
   // Wave ten REAL VFX: the hero's film-grade particle/post stack.
   // Wave twelve OPENING CREDITS: the studio intro conductor.
   // The dedicated Next Toppers player + the native Vidyakul client.
   "/assets/ntwatch.js",
+  "/assets/nt-api.js",
   "/assets/ntwatch.css",
   "/assets/vidyakul-native.js",
   "/assets/vidyakul-native.css",
@@ -135,10 +135,18 @@ const isCatalogue = (url) => url.pathname === "/api/batches";
  * by `?url=`, which makes it the one API route worth keeping: a chapter of notes
  * read once should open again on a train. The video routes are excluded below.
  */
-const isDocRelay = (url) => url.pathname === "/api/media" && url.searchParams.has("url");
+const isVideoMedia = (url) => {
+  if (url.pathname !== "/api/media") return false;
+  const target = url.searchParams.get("url") || "";
+  return /\.(ts|m4s|mp4|aac|m3u8|mpd)(?:$|\?)/i.test(target.split("#")[0]);
+};
+const isDocRelay = (url) =>
+  url.pathname === "/api/media" && url.searchParams.has("url") && !isVideoMedia(url);
 
 const isMedia = (url) =>
-  /^\/api\/(download|sign|hls)\b/.test(url.pathname) || /\.(ts|m4s|mp4|m3u8|mpd)$/i.test(url.pathname);
+  isVideoMedia(url) ||
+  /^\/api\/(download|sign|hls)\b/.test(url.pathname) ||
+  /\.(ts|m4s|mp4|m3u8|mpd)$/i.test(url.pathname);
 
 const isFile = (url) =>
   isDocRelay(url) || (/\.(pdf|png|jpe?g|webp|svg|woff2?)$/i.test(url.pathname) && !url.pathname.startsWith("/assets/"));
@@ -150,7 +158,8 @@ const isShellAsset = (url) => url.pathname.startsWith("/assets/");
    are not loading" that a deploy is supposed to have fixed. These two
    are network-first with a cache fallback — an extra round trip on a
    10 KB file is nothing next to a student staring at an empty grid. */
-const isFreshAsset = (url) => url.pathname === "/assets/nexttopper.js" || url.pathname === "/assets/nexttopper.css";
+const isFreshAsset = (url) =>
+  ["/assets/nexttopper.js", "/assets/nexttopper.css", "/assets/ntwatch.js", "/assets/nt-api.js"].includes(url.pathname);
 const isDocument = (request) => request.mode === "navigate" || request.destination === "document";
 
 /* --------------------------------- helpers ------------------------------- */
