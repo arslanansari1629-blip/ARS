@@ -19,6 +19,19 @@ const api = async (qs) => {
   }
 };
 
+/** Folder listings have a second, challenge-free upstream. The primary
+ * Nexthope path can reject every promise on the Worker even while the
+ * Streamfiles mirror has the complete tree. Try that mirror before sending
+ * the browser through its slower direct/CORS-relay fallback. */
+const folderApi = async (qs) => {
+  const primary = await api(qs);
+  if (primary?.success || primary?.empty || /(?:^|&)source=/.test(qs)) return primary;
+  const alternate = await api(`${qs}&source=streamfiles`);
+  if (alternate?.success || alternate?.empty) return alternate;
+  // Preserve the primary's direct URLs when they are the useful fallback.
+  return primary?.needsDirect ? primary : alternate;
+};
+
 /* ---- browser-direct fallback -------------------------------------
    The Nexthope host sits behind a Cloudflare managed challenge that
    403s datacenter IPs (our Worker included) but lets real browsers
@@ -544,7 +557,7 @@ async function loadFolder() {
     $("#ntContent").innerHTML = Array.from({ length: 6 }, () => `<div class="nt-skel"></div>`).join("");
   }
   try {
-    let d = await api(`view=content&course=${encodeURIComponent(courseId)}&folder=${encodeURIComponent(folder.id)}`);
+    let d = await folderApi(`view=content&course=${encodeURIComponent(courseId)}&folder=${encodeURIComponent(folder.id)}`);
     if (!isCurrent()) return;
     if (!d.success && !d.empty) {
       // The browser can reach the host the Worker cannot — and unlike the

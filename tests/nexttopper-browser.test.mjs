@@ -183,6 +183,11 @@ test("course and folder deep links open Abhay Social Science lectures and notes"
       });
     }
     if (view === "content" && folder === "23569") {
+      // The primary Nexthope path can be challenged even though the
+      // challenge-free Streamfiles mirror has the same lecture tree.
+      if (url.searchParams.get("source") !== "streamfiles") {
+        throw new Error("All promises were rejected");
+      }
       return jsonResponse({
         success: true,
         total: 1,
@@ -221,6 +226,7 @@ test("course and folder deep links open Abhay Social Science lectures and notes"
     assert.ok(requests.some((query) => query.includes("folder=23182")));
     assert.ok(requests.some((query) => query.includes("folder=23569")));
     assert.ok(requests.some((query) => query.includes("folder=23184")));
+    assert.ok(requests.some((query) => query.includes("source=streamfiles")), "a failed primary folder request must try the mirror");
   } finally {
     await session.close();
   }
