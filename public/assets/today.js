@@ -54,7 +54,9 @@ function action(c, batchId) {
       `/watch.html?batch=${encodeURIComponent(batchId)}` +
       `&subject=${encodeURIComponent(c.subjectSlug || "")}` +
       `&id=${encodeURIComponent(c.id || "")}` +
-      `&title=${encodeURIComponent(c.title || "")}`;
+      `&title=${encodeURIComponent(c.title || "")}` +
+      `&chapter=${encodeURIComponent(c.chapterId || "")}` +
+      `&chapterName=${encodeURIComponent(c.chapter || "")}`;
     return `<a class="today-open" href="${href}">Watch</a>`;
   }
   return `<span class="today-badge">Recording pending</span>`;

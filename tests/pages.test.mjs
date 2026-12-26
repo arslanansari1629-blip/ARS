@@ -468,6 +468,9 @@ test("chapter page shows lectures then notes/DPP PDFs", async () => {
   const rows = doc.querySelectorAll("#body .list-row");
   assert.ok(rows.length >= 2);
   assert.match(rows[0].textContent, /Units and Dimension 10/);
+  const watchHref = new URL(rows[0].getAttribute("href"), BASE);
+  assert.equal(watchHref.searchParams.get("chapter"), "6a6b461cce4ac4e9ab51ee98");
+  assert.equal(watchHref.searchParams.get("chapterName"), "Ch 01");
   // Every row carries an honest availability tag so nobody opens a lecture
   // expecting a video the source never published.
   const tags = [...rows].map((r) => r.querySelector(".badge-live, .badge-soon"));
@@ -1697,10 +1700,32 @@ test("a chapter says which tabs work before the lecture list", async () => {
 test("a lecture that cannot play sends you to its notes, not a retry loop", async () => {
   // Retrying an access refusal is guaranteed to fail. The reader's useful next
   // step is the chapter's notes and DPPs, so that must be the primary action.
+  // Mock the plan so this UI test is independent of earlier tests' signer state.
+  let streamCalls = 0;
   const { doc, dom } = await render(
     "/watch.html?id=69dce295b4ecb06768828339&batch=698ad3519549b300a5e1cc6a&subject=physics-by-rajwant-singh-sir-964222&chapter=69dc843271d06abbf3869763&chapterName=Units%20and%20Measurement",
-    { settle: 2600 }
+    {
+      settle: 1800,
+      fetchWrap: (target) => {
+        if (target.pathname === "/api/stream") {
+          streamCalls += 1;
+          return new Response(
+            JSON.stringify({
+              success: true,
+              playable: false,
+              kind: "dash",
+              url: "",
+              retryAfter: 6,
+              reason: "PW has not published a playable stream for this lecture. It is either an upcoming live class, a notes-only entry, or a video the source has not finished processing — try an older lecture from the same chapter.",
+            }),
+            { status: 200, headers: { "content-type": "application/json" } }
+          );
+        }
+        return null;
+      },
+    }
   );
+  assert.equal(streamCalls, 1, "a no-video plan must not enter a retry loop");
   const text = doc.body.textContent;
   // The copy moved when playback started working: "needs a PW account" was true
   // for a while and is not any more. What the page must still do is explain the
@@ -1722,6 +1747,61 @@ test("the chapter page opens on the tab named in the URL hash", async () => {
   const active = doc.querySelector("#tabs .tab.active");
   assert.ok(active, "a tab must be active");
   assert.equal(active.dataset.type, "notes", "the #notes hash must open the notes tab");
+  dom.window.close();
+});
+
+test("a document-only lecture goes straight to its notes instead of retrying", async () => {
+  let streamCalls = 0;
+  const { doc, dom } = await render(
+    "/watch.html?id=69dc843271d06abbf3869763&batch=698ad3519549b300a5e1cc6a&subject=physics-by-rajwant-singh-sir-964222&chapter=69dc843271d06abbf3869763&chapterName=Units%20and%20Measurement",
+    {
+      settle: 1800,
+      fetchWrap: (target) => {
+        if (target.pathname === "/api/stream") {
+          streamCalls += 1;
+          return new Response(
+            JSON.stringify({
+              success: true,
+              playable: false,
+              kind: "none",
+              url: "",
+              lecture: { lectureType: "PDF", isVideoLecture: false },
+              reason: "This entry is a document, not a video class — open its notes or DPP from the Notes tab.",
+            }),
+            { status: 200, headers: { "content-type": "application/json" } }
+          );
+        }
+        return null;
+      },
+    }
+  );
+  assert.equal(streamCalls, 1, "a document-only entry must not be retried as a stream");
+  assert.match(doc.body.textContent, /document, not a video/i);
+  assert.ok([...doc.querySelectorAll("a.btn")].some((a) => /#notes$/.test(a.getAttribute("href") || "")));
+  dom.window.close();
+});
+
+test("a stream-route auth error shows notes immediately without retrying", async () => {
+  let streamCalls = 0;
+  const { doc, dom } = await render(
+    "/watch.html?id=69dce295b4ecb06768828339&batch=698ad3519549b300a5e1cc6a&subject=physics-by-rajwant-singh-sir-964222&chapter=69dc843271d06abbf3869763&chapterName=Units%20and%20Measurement",
+    {
+      settle: 1800,
+      fetchWrap: (target) => {
+        if (target.pathname === "/api/stream") {
+          streamCalls += 1;
+          return new Response(
+            JSON.stringify({ success: false, error: "Physics Wallah refused this guest session (403)" }),
+            { status: 403, headers: { "content-type": "application/json" } }
+          );
+        }
+        return null;
+      },
+    }
+  );
+  assert.equal(streamCalls, 1, "an auth refusal is final and must not be retried");
+  const notes = [...doc.querySelectorAll("a.btn")].find((a) => /#notes$/.test(a.getAttribute("href") || ""));
+  assert.ok(notes, "the auth error must keep the chapter notes link");
   dom.window.close();
 });
 

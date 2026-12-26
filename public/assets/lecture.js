@@ -185,6 +185,21 @@ function checkUrl() {
   )}&id=${encodeURIComponent(lectureId)}`;
 }
 
+/** The useful fallback is always available, even when the stream cannot be signed. */
+function notesHref() {
+  // Older watch links already carry the chapter id as `topicId`; newer ones
+  // carry `chapter` + `chapterName`. Accept both so a resume/library link does
+  // not turn the notes fallback into a chapter URL with empty fields.
+  const chapter = qs("chapter") || qs("topicId") || "";
+  const chapterName = qs("chapterName") || qs("name") || "";
+  return `/chapter.html?batch=${encodeURIComponent(qs("batch") || "")}&subject=${encodeURIComponent(
+    qs("subject") || ""
+  )}&chapter=${encodeURIComponent(chapter)}&name=${encodeURIComponent(chapterName)}#notes`;
+}
+function notesLink(primary = false) {
+  return `<a class="btn btn-${primary ? "primary" : "ghost"}" href="${notesHref()}">Open the notes &amp; DPPs for this chapter</a>`;
+}
+
 let overlayKind = "";
 function showMessage(title, text, error = false, actions = "") {
   overlayKind = error ? "error" : "info";
@@ -464,10 +479,22 @@ function renderDocs(docs) {
  * that names an account requirement or a missing catalogue entry is final —
  * the next request cannot succeed — so it must be shown immediately.
  */
-function isPermanent(reason) {
+function isNoVideo(reason, plan = null) {
+  // `/api/stream` uses `kind: "none"` when the schedule has no video URL and
+  // includes the lecture detail. The wording varies (document, upcoming live,
+  // encoder pending), so the structured shape matters as well as the prose.
+  if (plan && plan.kind === "none" && plan.lecture) return true;
+  return /has not published a playable stream|has not published a recording|has not published a video|no released video|notes-only|document, not a video|upcoming or in-progress live class|live class has not started|class is live right now/i.test(
+    String(reason || "")
+  );
+}
+function isPermanent(reason, plan = null) {
   const text = String(reason || "");
-  return /needs a PW account|signed-in|signing service|refuses to mint|guest PW session|401|403|could not be found in the PW catalogue|no longer serves/i.test(
-    text
+  return (
+    isNoVideo(text, plan) ||
+    /needs a PW account|signed-in|signing service|refuses to mint|guest PW session|401|403|could not be found in the PW catalogue|no longer serves|DRM-protected|subscribed account/i.test(
+      text
+    )
   );
 }
 
@@ -482,7 +509,14 @@ async function resolvePlan(n, level) {
   const viaUrl = archiveMode ? knownVideoUrl : directVideoUrl;
   if (viaUrl) {
     let plan = await streamApi(`/api/stream?url=${encodeURIComponent(viaUrl)}`);
-    if (plan && !plan.playable && !plan.retryAfter && silent < SILENT_ATTEMPTS) {
+    if (
+      plan &&
+      !plan.playable &&
+      !plan.retryAfter &&
+      !plan.drm &&
+      !isPermanent(plan.reason, plan) &&
+      silent < SILENT_ATTEMPTS
+    ) {
       // Signing is rate-limited now and then; one refresh is cheaper than an
       // error the reader cannot act on.
       silent += 1;
@@ -598,8 +632,11 @@ async function startStream() {
   try {
     plan = await resolvePlan(attempt);
   } catch (err) {
-    // Heal first, ask questions later.
-    if (silent < SILENT_ATTEMPTS) {
+    // An auth/DRM refusal will not change on a retry. Transient network errors
+    // still get the bounded silent recovery; every final answer keeps the
+    // chapter's notes one tap away.
+    const accessError = err.status === 401 || err.status === 403 || isPermanent(err.message);
+    if (!accessError && silent < SILENT_ATTEMPTS) {
       silent += 1;
       attempt += 1;
       showLoading("Connecting…", "Getting a fresh link for this lecture.");
@@ -610,7 +647,8 @@ async function startStream() {
       "Stream unavailable",
       err.message || "The stream service did not respond.",
       true,
-      `<button class="btn btn-primary" id="retryStreamBtn">Try again</button>`
+      `${notesLink(true)}
+       <button class="btn btn-ghost" id="retryStreamBtn">Try again</button>`
     );
     retry("retryStreamBtn");
     return;
@@ -623,7 +661,7 @@ async function startStream() {
   // refusal, but it is not permanent: relays come back. The server marks it
   // `signerDown`, and while it lasts the page retries on its own instead of
   // parking the student on a message that expired minutes ago.
-  const permanent = isPermanent(plan && plan.reason) && !(plan && plan.signerDown);
+  const permanent = isPermanent(plan && plan.reason, plan) && !(plan && plan.signerDown);
 
   // A signing outage gets the explanation *now* — the notes link included —
   // and keeps retrying behind it. Parking the student on a spinner for the
@@ -675,7 +713,7 @@ async function startStream() {
 
   // Upstream signing is intermittently rate-limited; a short retry is cheaper
   // than showing the student an error they cannot act on.
-  if (!permanent && plan && !plan.playable && plan.retryAfter && silent < SILENT_ATTEMPTS) {
+  if (!permanent && plan && !plan.playable && !plan.drm && !plan.external && plan.retryAfter && silent < SILENT_ATTEMPTS) {
     silent += 1;
     attempt += 1;
     showLoading("Reconnecting…", "The stream service is catching up. Trying again.");
@@ -715,7 +753,8 @@ async function startStream() {
         plan.reason || "The source did not sign this lecture. Retry in a moment.",
         true,
         `<button class="btn btn-primary" id="retryExtBtn">Retry</button>
-         <a class="btn btn-ghost" href="${checkUrl()}" target="_blank" rel="noopener">Playback check</a>`
+         <a class="btn btn-ghost" href="${checkUrl()}" target="_blank" rel="noopener">Playback check</a>
+         ${notesLink(false)}`
       );
       retry("retryExtBtn");
       return;
@@ -735,23 +774,23 @@ async function startStream() {
     // thing the student actually came for — the class notes and the DPP — is one
     // tap away on the chapter page. Lead with that; keep Retry as the secondary
     // action for the transient cases.
-    const isAccessLimit = isPermanent(reason);
-    const actions = isAccessLimit
-      ? `<a class="btn btn-primary" href="/chapter.html?batch=${encodeURIComponent(
-          qs("batch") || ""
-        )}&subject=${encodeURIComponent(qs("subject") || "")}&chapter=${encodeURIComponent(
-          qs("chapter") || ""
-        )}&name=${encodeURIComponent(qs("chapterName") || "")}#notes">Open the notes &amp; DPPs for this chapter</a>
+    const noVideo = isNoVideo(reason, plan);
+    const isAccessLimit = isPermanent(reason, plan) && !noVideo;
+    const actions = isAccessLimit || noVideo
+      ? `${notesLink(true)}
          <button class="btn btn-ghost" id="retryBtn">Try again anyway</button>`
       : `<a class="btn btn-primary" href="${checkUrl()}" target="_blank" rel="noopener">Run playback check</a>
-         <button class="btn btn-ghost" id="retryBtn">Retry</button>`;
+         <button class="btn btn-ghost" id="retryBtn">Retry</button>
+         ${notesLink(false)}`;
 
     showMessage(
       plan && plan.signerDown
         ? "Signing service is still down"
-        : isAccessLimit
-          ? "This lecture's stream was refused just now"
-          : "This class has no video yet",
+        : noVideo
+          ? "This class has no video yet"
+          : isAccessLimit
+            ? "This lecture's stream was refused just now"
+            : "This class has no video yet",
       reason,
       false,
       actions

@@ -26,7 +26,8 @@ let scope = "mine";
 let classes = [];
 
 const watchUrl = (c) =>
-  `/watch.html?batch=${encodeURIComponent(c.batch)}&subject=${encodeURIComponent(c.subjectSlug)}&id=${encodeURIComponent(c.id)}&title=${encodeURIComponent(c.title)}`;
+  `/watch.html?batch=${encodeURIComponent(c.batch)}&subject=${encodeURIComponent(c.subjectSlug)}&id=${encodeURIComponent(c.id)}&title=${encodeURIComponent(c.title)}` +
+  `&chapter=${encodeURIComponent(c.chapterId || "")}&chapterName=${encodeURIComponent(c.chapter || "")}`;
 
 function countdown(c) {
   const start = Date.parse(c.start || "");

@@ -186,6 +186,11 @@ function watchUrl(item) {
     `&subject=${encodeURIComponent(subjectSlug)}` +
     `&id=${encodeURIComponent(item.id)}` +
     `&title=${encodeURIComponent(item.title)}` +
+    // Keep the chapter context on the watch page. The player uses it for the
+    // notes/DPP fallback when the source has no playable stream; without these
+    // two parameters that fallback would contain empty chapter fields.
+    `&chapter=${encodeURIComponent(chapterId)}` +
+    `&chapterName=${encodeURIComponent(chapterName || "")}` +
     // The poster rides along (vidcloud's play.php shape): the watch
     // page names it to the resolver, which resolves named lectures
     // more reliably, and paints it while the stream prepares.
@@ -202,7 +207,6 @@ function watchUrl(item) {
   return (
     base +
     `&program=${encodeURIComponent(batchId)}` +
-    `&chapter=${encodeURIComponent(chapterId)}` +
     `&topic=${encodeURIComponent(item.topicSlug || qs("topic") || "")}`
   );
 }
@@ -461,6 +465,7 @@ function archiveLectureRow(item, index) {
     `&title=${encodeURIComponent(item.title)}` +
     `&program=${encodeURIComponent(batchId)}` +
     `&chapter=${encodeURIComponent(chapterId)}` +
+    `&chapterName=${encodeURIComponent(chapterName || "")}` +
     `&topic=${encodeURIComponent(qs("topic"))}`;
   const badge = item.videoUrl
     ? `<span class="badge-live">Video ready</span>`
