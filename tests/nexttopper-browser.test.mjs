@@ -13,9 +13,9 @@ const jsonResponse = (value) => ({
   text: async () => JSON.stringify(value),
 });
 
-async function bootBrowser({ cachedItems, fetchImpl }) {
+async function bootBrowser({ cachedItems, fetchImpl, url = "https://nexttopper.test/nexttopper" }) {
   const dom = new JSDOM(HTML, {
-    url: "https://nexttopper.test/nexttopper",
+    url,
     pretendToBeVisual: true,
   });
   const { window } = dom;
@@ -148,4 +148,80 @@ async function runNestedFolderScenario({ numericCachedId }) {
 test("nested Next Toppers folders survive numeric cached ids and out-of-order responses", async () => {
   await runNestedFolderScenario({ numericCachedId: true });
   await runNestedFolderScenario({ numericCachedId: false });
+});
+
+test("course and folder deep links open Abhay Social Science lectures and notes", async () => {
+  const requests = [];
+  const fetchImpl = async (input) => {
+    const url = new URL(String(input), "https://nexttopper.test");
+    requests.push(url.search);
+    const view = url.searchParams.get("view");
+    const folder = url.searchParams.get("folder");
+    if (view === "batches") {
+      return jsonResponse({ success: true, items: [{ id: "264", title: "Abhay Class 10th", class: "Class 10" }] });
+    }
+    if (view === "details") {
+      return jsonResponse({ success: true, course: { id: "264", title: "10TH Abhay Batch 2027", description: "" } });
+    }
+    if (view === "content" && folder === "0") {
+      return jsonResponse({
+        success: true,
+        total: 1,
+        items: [{ id: "23182", title: "Social Science", kind: "folder", counts: { folders: 4, videos: 15, pdfs: 24 } }],
+      });
+    }
+    if (view === "content" && folder === "23182") {
+      return jsonResponse({
+        success: true,
+        total: 4,
+        items: [
+          { id: "24143", title: "PYQs", kind: "folder", counts: { pdfs: 7 } },
+          { id: "23998", title: "Homework Solutions", kind: "folder", counts: { pdfs: 7 } },
+          { id: "23569", title: "Lecture", kind: "folder", counts: { videos: 15 } },
+          { id: "23184", title: "Notes", kind: "folder", counts: { pdfs: 10 } },
+        ],
+      });
+    }
+    if (view === "content" && folder === "23569") {
+      return jsonResponse({
+        success: true,
+        total: 1,
+        items: [{ id: "37434", title: "Money and Credit L2", kind: "video", duration: "4065" }],
+      });
+    }
+    if (view === "content" && folder === "23184") {
+      return jsonResponse({
+        success: true,
+        total: 1,
+        items: [{ id: "37548", title: "Money and Credit | L2", kind: "pdf" }],
+      });
+    }
+    return jsonResponse({ success: false, error: `Unexpected request: ${url}` });
+  };
+  const session = await bootBrowser({
+    url: "https://nexttopper.test/nexttopper?course=264&folder=23182",
+    fetchImpl,
+  });
+  try {
+    await waitFor(session.window, '[data-item="23569"]');
+    assert.equal(session.window.document.querySelector("#ntCourse").hidden, false);
+    assert.equal(session.window.document.querySelector("#ntCatalogue").hidden, true);
+    assert.match(session.window.document.querySelector("#ntCrumbs").textContent, /Social Science/);
+
+    await click(session.window, '[data-item="23569"]');
+    await waitFor(session.window, '[data-item="37434"]');
+    assert.match(session.window.document.querySelector("#ntContent").textContent, /Money and Credit L2/);
+
+    // Return to Social Science, then open Notes through the same tree.
+    await click(session.window, '[data-crumb="1"]');
+    await waitFor(session.window, '[data-item="23184"]');
+    await click(session.window, '[data-item="23184"]');
+    await waitFor(session.window, '[data-item="37548"]');
+    assert.match(session.window.document.querySelector("#ntContent").textContent, /Money and Credit \| L2/);
+    assert.ok(requests.some((query) => query.includes("folder=23182")));
+    assert.ok(requests.some((query) => query.includes("folder=23569")));
+    assert.ok(requests.some((query) => query.includes("folder=23184")));
+  } finally {
+    await session.close();
+  }
 });

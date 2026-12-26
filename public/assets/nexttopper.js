@@ -247,6 +247,8 @@ let course = null; // current course record
 let folderPath = [{ id: "0", name: "Root" }];
 let folderItems = [];
 let folderRequestSerial = 0;
+let pendingFolderId = "";
+let deepLinkChecked = false;
 let hls = null;
 
 /* ---------------- catalogue ---------------- */
@@ -419,13 +421,22 @@ async function loadCatalogue() {
     retry.style.margin = "12px auto 0";
     retry.addEventListener("click", () => loadCatalogue());
     $("#ntGrid").appendChild(retry);
+  } finally {
+    // `/nexttopper?course=...` is also the back link used by the player.
+    // Open it only after the catalogue has had a chance to paint, and only
+    // once so a later catalogue refresh cannot reset a folder the reader is
+    // already browsing.
+    openInitialDeepLink();
   }
 }
 
 /* ---------------- course / folder tree ---------------- */
 
 function show(section) {
-  if (section === "#ntCatalogue") folderRequestSerial++;
+  if (section === "#ntCatalogue") {
+    folderRequestSerial++;
+    pendingFolderId = "";
+  }
   for (const id of ["#ntCatalogue", "#ntCourse", "#ntWatch"]) $(id).hidden = id !== section;
 }
 
@@ -440,6 +451,7 @@ function renderCrumbs() {
   $("#ntCrumbs").querySelectorAll("[data-crumb]").forEach((b) =>
     b.addEventListener("click", () => {
       const at = Number(b.dataset.crumb);
+      pendingFolderId = "";
       folderPath = folderPath.slice(0, at + 1);
       loadFolder();
     })
@@ -490,6 +502,22 @@ function renderFolderItems(items) {
   });
 }
 
+/** A deep link may name a folder without supplying its breadcrumb label.
+ *  Resolve a direct child from the folder listing we already have, then use
+ *  the normal folder loader. If the id is not a direct child, still try it
+ *  directly rather than silently showing the catalogue or root forever. */
+function consumePendingFolder(items) {
+  if (!pendingFolderId) return false;
+  const requested = pendingFolderId;
+  pendingFolderId = "";
+  const target = items.find((item) => String(item.id) === requested);
+  folderPath = [...folderPath, target?.kind === "folder"
+    ? { id: target.id, name: target.title }
+    : { id: requested, name: "Folder" }];
+  loadFolder();
+  return true;
+}
+
 async function loadFolder() {
   if (!course) return;
   const serial = ++folderRequestSerial;
@@ -508,6 +536,7 @@ async function loadFolder() {
   const remembered = normalizeViewItems(recallTree(courseId, folder.id));
   if (remembered.length) {
     renderFolderItems(remembered);
+    if (consumePendingFolder(remembered)) return;
     $("#ntContentStatus").textContent = `${remembered.length} item${remembered.length === 1 ? "" : "s"} · saved`;
   } else {
     folderItems = [];
@@ -565,6 +594,7 @@ async function loadFolder() {
     const items = normalizeViewItems(d.items);
     renderFolderItems(items);
     rememberTree(courseId, folder.id, folderItems);
+    if (consumePendingFolder(items)) return;
     $("#ntContentStatus").textContent = `${folderItems.length} item${folderItems.length === 1 ? "" : "s"}`;
   } catch (err) {
     if (!isCurrent()) return;
@@ -578,8 +608,9 @@ async function loadFolder() {
   }
 }
 
-async function openCourse(id) {
-  course = courses.find((c) => c.id === id) || { id, title: `Course ${id}`, thumbnail: "", class: "" };
+async function openCourse(id, folderId = "") {
+  course = courses.find((c) => String(c.id) === String(id)) || { id, title: `Course ${id}`, thumbnail: "", class: "" };
+  pendingFolderId = folderId && String(folderId) !== "0" ? String(folderId) : "";
   folderPath = [{ id: "0", name: "Root" }];
   show("#ntCourse");
   $("#ntCourseTitle").textContent = course.title;
@@ -629,6 +660,19 @@ async function openCourse(id) {
   } catch {
     /* overview is garnish */
   }
+}
+
+/** Open a shared course/folder URL once the catalogue has loaded. The
+ *  player’s “Back to batch” link already uses ?course=<id>; accepting the
+ *  optional folder id makes those links useful for a subject as well. */
+function openInitialDeepLink() {
+  if (deepLinkChecked) return;
+  deepLinkChecked = true;
+  let params;
+  try { params = new URLSearchParams(location.search); } catch { return; }
+  const courseId = params.get("course");
+  if (!courseId) return;
+  void openCourse(courseId, params.get("folder") || "");
 }
 
 /* ---------------- playback ---------------- */
@@ -682,6 +726,7 @@ function ntBrowserDeepFind(node, depth = 0) {
 async function openItem(item) {
   if (!item) return;
   if (item.kind === "folder") {
+    pendingFolderId = "";
     folderPath = [...folderPath, { id: item.id, name: item.title }];
     loadFolder();
     return;
