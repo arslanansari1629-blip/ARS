@@ -193,8 +193,9 @@ export async function loadChapters(batch, subject) {
     async () => {
       const refs = await browserSubjectRefs(batch, subject);
       return [
-        `/SubjectInfo?BatchId=${encodeURIComponent(batch)}&SubjectId=${encodeURIComponent(refs.subjectId)}&page=1`,
+        `/v1/batches/${encodeURIComponent(batch)}/subject/${encodeURIComponent(refs.batchSubjectId)}/topics?page=1`,
         `/v2/batches/${encodeURIComponent(batch)}/subject/${encodeURIComponent(refs.batchSubjectId)}/topics?page=1`,
+        `/SubjectInfo?BatchId=${encodeURIComponent(batch)}&SubjectId=${encodeURIComponent(refs.subjectId)}&page=1`,
       ];
     },
     (json) => normalizeChapters(json)

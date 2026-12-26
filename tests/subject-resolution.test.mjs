@@ -69,8 +69,9 @@ test("slug links resolve to the batch-subject id for chapter and lecture routes"
     globalThis.fetch = realFetch;
   }
 
-  const subjectCalls = seen.filter((url) => url.includes("/v2/batches/"));
-  assert.ok(subjectCalls.some((url) => url.includes(`/subject/${BATCH_SUBJECT}/topics`)), seen.join("\n"));
-  assert.ok(subjectCalls.some((url) => url.includes(`/subject/${BATCH_SUBJECT}/contents`)), seen.join("\n"));
-  assert.ok(!subjectCalls.some((url) => url.includes(`/subject/${SLUG}/`)), "the slug must not be sent as an id");
+  const chapterCalls = seen.filter((url) => /\/v[12]\/batches\/.*\/topics/.test(url));
+  const contentCalls = seen.filter((url) => url.includes("/v2/batches/") && url.includes("/contents?"));
+  assert.ok(chapterCalls.some((url) => url.includes(`/v1/batches/${BATCH}/subject/${BATCH_SUBJECT}/topics`)), seen.join("\n"));
+  assert.ok(contentCalls.some((url) => url.includes(`/subject/${BATCH_SUBJECT}/contents`)), seen.join("\n"));
+  assert.ok(!chapterCalls.some((url) => url.includes(`/subject/${SLUG}/`)), "the slug must not be sent as an id");
 });

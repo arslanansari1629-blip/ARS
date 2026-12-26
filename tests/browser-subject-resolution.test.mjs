@@ -33,8 +33,8 @@ test("browser relay resolves a slug and tries the modern subject route", async (
     }
     const decoded = decodeURIComponent(url);
     if (decoded.includes("SubjectInfo")) return json({ error: "legacy route unavailable" }, 404);
-    if (decoded.includes(`/v2/batches/${BATCH}/subject/${BATCH_SUBJECT}/topics`)) {
-      return json({ data: { data: [{ _id: CHAPTER, name: "Units", displayOrder: 1 }] } });
+    if (decoded.includes(`/v1/batches/${BATCH}/subject/${BATCH_SUBJECT}/topics`)) {
+      return json({ data: [{ _id: CHAPTER, name: "Units", displayOrder: 1 }] });
     }
     return json({ error: "not found" }, 404);
   };
@@ -48,7 +48,6 @@ test("browser relay resolves a slug and tries the modern subject route", async (
   }
 
   const decoded = seen.map((url) => decodeURIComponent(url)).join("\n");
-  assert.match(decoded, new RegExp(`SubjectId=${GENERIC_SUBJECT}`));
-  assert.match(decoded, new RegExp(`/subject/${BATCH_SUBJECT}/topics`));
+  assert.match(decoded, new RegExp(`/v1/batches/${BATCH}/subject/${BATCH_SUBJECT}/topics`));
   assert.ok(!decoded.includes(`/subject/${SLUG}/`), "the slug must not be sent as a route id");
 });

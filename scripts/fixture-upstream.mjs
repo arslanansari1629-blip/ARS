@@ -174,6 +174,9 @@ const routes = [
   },
   { match: /\/AllBatches/, file: "catalog.json" },
   { match: /\/searchBatch/, file: "catalog.json" },
+  // PW's guest-readable chapter listing is v1. Keep SubjectInfo as a separate
+  // fallback fixture so tests still cover mirrors that only serve the old route.
+  { match: /\/v1\/batches\/.*\/topics/, file: "chapters.json" },
   { match: /SubjectInfo/, file: "chapters.json" },
   {
     /**
