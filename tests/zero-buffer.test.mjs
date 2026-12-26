@@ -53,11 +53,12 @@ test("the relay honours Range and times out per asset type", async () => {
   assert.match(sign, /Access-Control-Max-Age/);
 });
 
-test("chapters come from the modern topics route, legacy as fallback", async () => {
+test("chapters prefer the guest-readable v1 topics route with v2 and legacy fallbacks", async () => {
   const data = await read("lib/api-data.mjs");
-  assert.match(data, /\/v2\/batches\/\$\{encodeURIComponent\(batchId\)\}\/subject\//);
+  assert.match(data, /\/v1\/batches\/\$\{encodeURIComponent\(batchId\)\}\/subject\//);
   assert.match(data, /topics\?page=/);
-  assert.match(data, /route = "legacy"/);
+  assert.match(data, /for \(const candidate of \["v1", "v2", "legacy"\]\)/);
+  assert.match(data, /SubjectInfo\?BatchId=/);
 });
 
 test("catalogue JSON is edge-cached, no-store bodies never are", async () => {
