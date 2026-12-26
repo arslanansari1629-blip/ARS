@@ -27,9 +27,49 @@ async function getJson(path) {
   return data;
 }
 
+const browserSubjectCache = new Map();
+const browserId = (value) => {
+  if (!value) return "";
+  if (typeof value === "object") return String(value._id || value.id || "");
+  return String(value);
+};
+
+/**
+ * Resolve the public subject slug only when the browser relay is needed. The
+ * server route does the same resolution itself; this is the equivalent fallback
+ * for networks where the server cannot reach PW but the browser can.
+ */
+async function browserSubjectRefs(batch, subject) {
+  const asked = String(subject || "");
+  if (/^[0-9a-f]{24}$/i.test(asked)) return { batchSubjectId: asked, subjectId: asked };
+  const key = `${batch}:${asked}`;
+  const cached = browserSubjectCache.get(key);
+  if (cached && cached.expires > Date.now()) return cached.value;
+  try {
+    const info = await loadBatch(batch);
+    const match = (info?.subjects || []).find((s) => {
+      const genericId = browserId(s.subjectId);
+      return [s.slug, s.id, genericId, s.subjectId && s.subjectId.slug].filter(Boolean).includes(asked);
+    });
+    if (match) {
+      const refs = {
+        batchSubjectId: browserId(match.id) || browserId(match.subjectId) || asked,
+        subjectId: browserId(match.subjectId) || browserId(match.id) || asked,
+      };
+      browserSubjectCache.set(key, { value: refs, expires: Date.now() + 5 * 60 * 1000 });
+      return refs;
+    }
+  } catch {
+    // The original reference still gets a chance through the relay.
+  }
+  return { batchSubjectId: asked, subjectId: asked };
+}
+
 /**
  * Run a server route; if the server cannot reach the upstream API (blocked
  * network / datacenter IP), fetch the same JSON in the browser and normalise.
+ * `upstreamPath` may return several paths; they are tried in order so the
+ * legacy relay remains compatible while the current v2 route is available.
  */
 async function fetchData(serverPath, upstreamPath, normalizer) {
   let serverError = null;
@@ -50,7 +90,24 @@ async function fetchData(serverPath, upstreamPath, normalizer) {
     serverError = err;
   }
 
-  const json = await upstream(upstreamPath);
+  const requested = typeof upstreamPath === "function" ? await upstreamPath() : upstreamPath;
+  const paths = Array.isArray(requested) ? requested : [requested];
+  let json = null;
+  let relayError = null;
+  for (const path of paths) {
+    try {
+      const candidate = await upstream(path);
+      if (candidate && candidate.success === false) {
+        relayError = new Error(candidate.error || "Upstream refused the request");
+        continue;
+      }
+      json = candidate;
+      break;
+    } catch (err) {
+      relayError = err;
+    }
+  }
+  if (!json) throw relayError || new Error("Physics Wallah did not answer just now.");
   // Normalisers may finish the job themselves: the relay path has to call
   // `GetPdf` for keyless attachments before the list is complete (see
   // `client-api.js`), so this is awaited rather than assumed synchronous.
@@ -133,18 +190,33 @@ export async function loadBatchHeader(id) {
 export async function loadChapters(batch, subject) {
   return fetchData(
     `/api/contents?batch=${encodeURIComponent(batch)}&subject=${encodeURIComponent(subject)}`,
-    `/SubjectInfo?BatchId=${encodeURIComponent(batch)}&SubjectId=${encodeURIComponent(subject)}&page=1`,
+    async () => {
+      const refs = await browserSubjectRefs(batch, subject);
+      return [
+        `/SubjectInfo?BatchId=${encodeURIComponent(batch)}&SubjectId=${encodeURIComponent(refs.subjectId)}&page=1`,
+        `/v2/batches/${encodeURIComponent(batch)}/subject/${encodeURIComponent(refs.batchSubjectId)}/topics?page=1`,
+      ];
+    },
     (json) => normalizeChapters(json)
   );
 }
 
 export async function loadContents(batch, subject, topic, type) {
+  let relaySubject = subject;
   return fetchData(
     `/api/contents?batch=${encodeURIComponent(batch)}&subject=${encodeURIComponent(subject)}&topic=${encodeURIComponent(topic)}&type=${encodeURIComponent(type)}`,
-    `/TopicInfo?BatchId=${encodeURIComponent(batch)}&SubjectId=${encodeURIComponent(subject)}&TopicId=${encodeURIComponent(topic)}&ContentType=${encodeURIComponent(type)}&page=1`,
+    async () => {
+      const refs = await browserSubjectRefs(batch, subject);
+      relaySubject = refs.subjectId;
+      const tag = `&tag=${encodeURIComponent(topic)}`;
+      return [
+        `/TopicInfo?BatchId=${encodeURIComponent(batch)}&SubjectId=${encodeURIComponent(refs.subjectId)}&TopicId=${encodeURIComponent(topic)}&ContentType=${encodeURIComponent(type)}&page=1`,
+        `/v2/batches/${encodeURIComponent(batch)}/subject/${encodeURIComponent(refs.batchSubjectId)}/contents?page=1&contentType=${encodeURIComponent(type)}${tag}`,
+      ];
+    },
     // The relay has to be told which batch and subject the attachments belong
     // to: resolving a keyless PDF means calling `GetPdf` with all four ids.
-    (json) => normalizeContents(json, type, batch, subject)
+    (json) => normalizeContents(json, type, batch, relaySubject)
   );
 }
 

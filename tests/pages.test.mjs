@@ -461,6 +461,43 @@ test("subject page renders chapters with counts", async () => {
   dom.window.close();
 });
 
+test("subject chapters render while batch breadcrumb metadata is still pending", async () => {
+  let releaseBatch;
+  const blockedBatch = new Promise((resolve) => {
+    releaseBatch = resolve;
+  });
+  const { doc, dom } = await render(
+    "/subject.html?batch=6acc6da838f6f1f44a229f61&subject=mathematics-414671&name=Mathematics",
+    {
+      waitForSelector: ".chapter-row",
+      settle: 100,
+      fetchWrap: (target) => {
+        const url = new URL(target);
+        if (url.pathname === "/api/batch") return blockedBatch;
+        if (url.pathname === "/api/contents") {
+          return new Response(
+            JSON.stringify({
+              success: true,
+              chapters: [{ id: "chapter-1", name: "Units", videos: 2, notes: 1, displayOrder: 1 }],
+            }),
+            { status: 200, headers: { "content-type": "application/json" } }
+          );
+        }
+        return null;
+      },
+    }
+  );
+  assert.equal(doc.querySelectorAll(".chapter-row").length, 1);
+  assert.match(doc.querySelector(".chapter-row").textContent, /Units/);
+  releaseBatch(
+    new Response(
+      JSON.stringify({ success: true, batch: { id: "6acc6da838f6f1f44a229f61", name: "Brahmastra" }, subjects: [] }),
+      { status: 200, headers: { "content-type": "application/json" } }
+    )
+  );
+  dom.window.close();
+});
+
 test("chapter page shows lectures then notes/DPP PDFs", async () => {
   const url =
     "/chapter.html?batch=698ad3519549b300a5e1cc6a&subject=physics-by-saleem-ahmad-sir-886822&chapter=6a6b461cce4ac4e9ab51ee98&name=Ch%2001";

@@ -151,20 +151,28 @@ async function load() {
         });
         throw { archive: true };
       }
-      const b = await loadBatch(batchId);
-      if (b.batch) {
-        crumbs.innerHTML = `<a href="/">Home</a> <span>/</span> <a href="/batches.html">Batches</a> <span>/</span>
-          <a href="/batch.html?id=${encodeURIComponent(batchId)}" class="truncate">${esc(b.batch.name)}</a> <span>/</span>
-          <span>${esc(subjectNameParam || "Subject")}</span>`;
-        document.title = `${subjectNameParam || b.batch.name} — ArsVibe PW`;
-        setPageMeta({
-          title: `${subjectNameParam || b.batch.name} — ArsVibe PW`,
-          description: clamp(
-            `${subjectNameParam || "This subject"} in ${b.batch.name}: every chapter and lecture list, with all its class notes and DPPs.`
-          ),
-          canonical: `${ORIGIN}/subject?batch=${encodeURIComponent(batchId)}&subject=${encodeURIComponent(subjectSlug)}`,
+      // Breadcrumbs are cosmetic. Do not make the chapter list wait for the
+      // slower batch-detail call: on a cold upstream that used to leave the
+      // subject page on its skeleton even while chapters were already ready.
+      loadBatch(batchId)
+        .then((b) => {
+          if (b.batch) {
+            crumbs.innerHTML = `<a href="/">Home</a> <span>/</span> <a href="/batches.html">Batches</a> <span>/</span>
+              <a href="/batch.html?id=${encodeURIComponent(batchId)}" class="truncate">${esc(b.batch.name)}</a> <span>/</span>
+              <span>${esc(subjectNameParam || "Subject")}</span>`;
+            document.title = `${subjectNameParam || b.batch.name} — ArsVibe PW`;
+            setPageMeta({
+              title: `${subjectNameParam || b.batch.name} — ArsVibe PW`,
+              description: clamp(
+                `${subjectNameParam || "This subject"} in ${b.batch.name}: every chapter and lecture list, with all its class notes and DPPs.`
+              ),
+              canonical: `${ORIGIN}/subject?batch=${encodeURIComponent(batchId)}&subject=${encodeURIComponent(subjectSlug)}`,
+            });
+          }
+        })
+        .catch(() => {
+          /* breadcrumb is cosmetic */
         });
-      }
     } catch (err) {
       // `{ archive: true }` is the branch above finishing early, not a failure.
       if (!(err && err.archive)) {

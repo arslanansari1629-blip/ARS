@@ -240,7 +240,11 @@ export function normalizeBatch(json, id) {
 }
 
 export function normalizeChapters(json) {
-  const arr = (json && json.data) || [];
+  const arr = Array.isArray(json?.data)
+    ? json.data
+    : Array.isArray(json?.data?.data)
+      ? json.data.data
+      : [];
   return {
     success: true,
     chapters: arr
@@ -257,7 +261,11 @@ export function normalizeChapters(json) {
 }
 
 export async function normalizeContents(json, contentType, batchId = "", subjectSlug = "") {
-  const arr = (json && json.data) || [];
+  const arr = Array.isArray(json?.data)
+    ? json.data
+    : Array.isArray(json?.data?.data)
+      ? json.data.data
+      : [];
   const isVideo = contentType === "videos" || contentType === "DppVideos";
 
   const items = arr.map((item) => {
