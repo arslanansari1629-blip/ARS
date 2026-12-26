@@ -135,25 +135,32 @@ async function ntDirectFetch(urls, posts) {
   const tries = [];
   for (const target of urls || []) tries.push({ url: target, method: "GET" });
   for (const p of posts || []) if (p && p.url) tries.push({ url: p.url, method: "POST", body: p.body || {} });
+  // Start every hop together. A challenged direct host must not make the
+  // catalogue wait through a serial chain of 12-second relay timeouts.
+  const attempts = [];
   for (const t of tries) {
     for (const wrap of NT_DIRECT_RELAYS) {
-      try {
-        const opts = { headers: { Accept: "application/json, */*" }, signal: ntTimeoutSignal(12000) };
+      attempts.push((async () => {
+        const opts = { headers: { Accept: "application/json, */*" }, signal: ntTimeoutSignal(6000) };
         if (t.method === "POST") {
           opts.method = "POST";
           opts.headers = { "Content-Type": "application/json", Accept: "application/json, */*" };
           opts.body = JSON.stringify(t.body);
         }
         const res = await fetch(wrap(t.url), opts);
-        if (!res.ok) continue;
+        if (!res.ok) throw new Error(`Upstream answered ${res.status}`);
         const json = await res.json();
-        if (json && typeof json === "object") return json;
-      } catch {
-        /* next hop */
-      }
+        if (!json || typeof json !== "object") throw new Error("Invalid upstream JSON");
+        return json;
+      })());
     }
   }
-  return null;
+  if (!attempts.length) return null;
+  try {
+    return await Promise.any(attempts);
+  } catch {
+    return null;
+  }
 }
 
 /** batches_latest.json's {new, old} and all-courses' layout list both land here. */

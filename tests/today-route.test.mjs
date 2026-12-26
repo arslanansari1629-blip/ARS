@@ -212,6 +212,23 @@ test("the hottest read routes are edge-cached after the generic no-store rule", 
   }
 });
 
+test("Next Toppers play and playlist responses cannot inherit shared catalogue caching", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const conf = JSON.parse(await readFile(path.join(ROOT, "vercel.json"), "utf8"));
+  const sources = (conf.headers || []).map((rule) => rule.source);
+  const generic = sources.indexOf("/api/(.*)");
+  const catalogue = sources.indexOf("/api/batches");
+  const noStore = (rule) => rule?.headers?.some((header) => header.key === "Cache-Control" && /(?:^|,)\s*no-store(?:,|$)/i.test(header.value || ""));
+  const direct = conf.headers.find((rule, index) => index > generic && rule.source === "/api/nexttopper" && noStore(rule));
+  const rewritten = conf.headers.find((rule, index) =>
+    index > catalogue && rule.source === "/api/batches" &&
+    (rule.has || []).some((condition) => condition.type === "query" && condition.key === "action" && condition.value === "nexttopper") &&
+    noStore(rule)
+  );
+  assert.ok(direct, "the public Next Toppers route needs a later no-store rule");
+  assert.ok(rewritten, "the /api/batches rewrite needs an action-specific no-store rule");
+});
+
 test("the segment proxy runs in Mumbai and its bytes are edge-cacheable", async () => {
   // Buffering was geography plus headers: the API functions ran in Virginia
   // while the students and the PW CDN are in India, so every 4-second

@@ -23,7 +23,7 @@ const ALLOWED = [
   // Next Toppers playback hosts (also used by the NT playlist rewriter).
   "vdocipher.com",
   "classplusapp.com",
-  "amazonaws.com",
+  "s3.amazonaws.com",
   // Allen's own asset/stream CDN (lecture thumbnails, resolved streams).
   "allen.in",
   // Allen's live platform host and its segment CDNs.
@@ -35,18 +35,41 @@ const ALLOWED = [
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 
-function allowed(url) {
+export function allowed(url) {
   try {
     const host = new URL(url).hostname.toLowerCase();
     return ALLOWED.some((h) => {
       // Keep the historical penpencil TLD support without allowing a host
       // such as evilcloudfront.net to pass a substring check.
       if (h === "penpencil") return /(^|\.)penpencil\.[a-z]{2,}$/i.test(host);
+      if (h === "s3.amazonaws.com") return /(^|\.)s3(?:\.[a-z0-9-]+)?\.amazonaws\.com$/i.test(host);
       return host === h || host.endsWith(`.${h}`);
     });
   } catch {
     return false;
   }
+}
+
+const VIDEO_FILE = /\.(?:ts|m4s|mp4|m4a|aac|webm|ogg|mov|m3u8|mpd|key)$/i;
+const DOCUMENT_FILE = /\.(?:pdf|png|jpe?g|webp|gif|svg|woff2?)$/i;
+const SIGNED_PARAM = /^(?:sig|signature|expires|exp|token|key|policy|x-amz-signature|x-amz-credential|x-amz-date|x-amz-expires|cloudfront-policy|cloudfront-signature|cloudfront-key-pair-id|key-pair-id)$/i;
+
+/** Signed playback and every video response stay out of shared/browser
+ * caches. Only ordinary documents/images/fonts retain the old public cache;
+ * unknown binary and extensionless responses are safer uncached too. */
+export function mediaCacheControl(target, contentType = "") {
+  let signed = false;
+  let video = /video|mpegurl|dash\+xml/i.test(contentType);
+  let document = /application\/pdf|image\/|font\//i.test(contentType);
+  try {
+    const url = new URL(target);
+    video ||= VIDEO_FILE.test(url.pathname);
+    document ||= DOCUMENT_FILE.test(url.pathname);
+    signed = [...url.searchParams.keys()].some((key) => SIGNED_PARAM.test(key));
+  } catch {
+    signed = true;
+  }
+  return !signed && !video && document ? "public, max-age=3600, s-maxage=86400" : "private, max-age=0, no-store";
 }
 
 export default async function handler(req, res) {
@@ -66,6 +89,7 @@ export default async function handler(req, res) {
   if (!target || !allowed(target)) {
     res.statusCode = 400;
     res.setHeader("Content-Type", "application/json");
+    res.setHeader("Cache-Control", "no-store");
     return res.end(JSON.stringify({ success: false, error: "A valid asset url or id is required" }));
   }
 
@@ -82,6 +106,7 @@ export default async function handler(req, res) {
     if (!upstream.ok && upstream.status !== 206) {
       res.statusCode = upstream.status === 404 ? 404 : 502;
       res.setHeader("Content-Type", "application/json");
+      res.setHeader("Cache-Control", "no-store");
       return res.end(
         JSON.stringify({ success: false, error: `Upstream returned ${upstream.status}` })
       );
@@ -91,7 +116,7 @@ export default async function handler(req, res) {
     cors(res);
     res.statusCode = upstream.status;
     res.setHeader("Content-Type", type);
-    res.setHeader("Cache-Control", "public, max-age=3600, s-maxage=86400");
+    res.setHeader("Cache-Control", mediaCacheControl(target, type));
 
     for (const h of ["content-length", "content-range", "accept-ranges", "last-modified", "etag"]) {
       const v = upstream.headers.get(h);
@@ -112,6 +137,7 @@ export default async function handler(req, res) {
     if (!res.headersSent) {
       res.statusCode = 502;
       res.setHeader("Content-Type", "application/json");
+      res.setHeader("Cache-Control", "no-store");
       res.end(JSON.stringify({ success: false, error: err?.message || "Asset relay failed" }));
     } else {
       res.end();

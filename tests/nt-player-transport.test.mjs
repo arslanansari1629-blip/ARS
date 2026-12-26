@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import {
   ntApiRequest,
   ntPlayerUrl,
+  ntDashRequestUrl,
+  ntDashRequestModifier,
+  NT_MAIN_SITE,
 } from "../public/assets/nt-api.js";
 import { nextTopperApi, ntStreamfilesPlay } from "../lib/nexttopper.mjs";
 
@@ -99,6 +102,32 @@ test("an explicit needsDirect payload survives when every origin is down", async
   });
 });
 
+test("Dash request rewriting uses final URLs without proxying license POSTs or lookalike hosts", async () => {
+  await withLocation("https://arsvibe.vercel.app", async () => {
+    const segment = new URL(ntDashRequestUrl("https://a.cloudfront.net/root/seg_1.m4s", NT_MAIN_SITE));
+    assert.equal(segment.origin, NT_MAIN_SITE);
+    assert.equal(segment.pathname, "/api/media");
+    assert.equal(segment.searchParams.get("url"), "https://a.cloudfront.net/root/seg_1.m4s");
+
+    const manifest = new URL(ntDashRequestUrl("https://b.cloudfront.net/other/master.mpd?x=1&y=2", NT_MAIN_SITE));
+    assert.equal(manifest.pathname, "/api/nexttopper");
+    assert.equal(manifest.searchParams.get("player"), "1");
+    assert.equal(manifest.searchParams.get("u"), "https://b.cloudfront.net/other/master.mpd?x=1&y=2");
+    const external = new URL(ntDashRequestUrl("https://evilcloudfront.net/root/seg.ts", NT_MAIN_SITE));
+    assert.equal(external.origin, NT_MAIN_SITE, "unknown external URLs must not fall through to a direct request");
+    assert.equal(external.pathname, "/api/media");
+    assert.equal(external.searchParams.get("url"), "https://evilcloudfront.net/root/seg.ts");
+    assert.equal(ntDashRequestUrl("https://arsvibe.vercel.app/api/media?url=x", NT_MAIN_SITE), "");
+
+    const post = { url: "https://a.cloudfront.net/license", method: "POST" };
+    ntDashRequestModifier(post, NT_MAIN_SITE);
+    assert.equal(post.url, "https://a.cloudfront.net/license");
+    const get = { url: "https://a.cloudfront.net/root/seg_2.m4s", method: "GET" };
+    ntDashRequestModifier(get, NT_MAIN_SITE);
+    assert.match(get.url, /^https:\/\/arsvibe\.arsvibepw\.workers\.dev\/api\/media\?url=/);
+  });
+});
+
 test("an unpurchased locked leaf stops before any upstream request", async () => {
   let called = false;
   await withFetch(async () => { called = true; throw new Error("must not fetch"); }, async () => {
@@ -110,6 +139,76 @@ test("an unpurchased locked leaf stops before any upstream request", async () =>
     assert.equal(out.locked, true);
     assert.equal(called, false);
   });
+});
+
+test("an extensionless quality download uses the MP4 media relay", async () => {
+  const download = "https://cdn.cloudfront.net/file_library/videos/download/123/abc_240";
+  await withFetch(async (input) => {
+    assert.match(String(input), /get-video-drm/);
+    return jsonResponse({ status: false, error: "resolver unavailable" }, 503);
+  }, async () => {
+    const out = await ntStreamfilesPlay({
+      course: "264", content: "35222", vdc: "4944172_0_4146206549262601",
+      locked: "0", purchased: "0", download,
+    });
+    assert.equal(out.success, true);
+    assert.equal(out.kind, "mp4");
+    assert.equal(out.via, "streamfiles-download");
+    const relay = new URL(out.proxyUrl, "https://arsvibe.vercel.app");
+    assert.equal(relay.pathname, "/api/media");
+    assert.equal(relay.searchParams.get("url"), download);
+  });
+});
+
+test("extensionless download URLs in file and resolver file_url use the MP4 relay", async () => {
+  const download = "https://cdn.cloudfront.net/file_library/videos/download/123/abc_240?Signature=abc&Expires=123";
+  let directBody = "";
+  const directRes = {
+    statusCode: 200,
+    setHeader() {},
+    end(chunk) { directBody = String(chunk || ""); },
+  };
+  await withFetch(async () => { throw new Error("a direct file plan must not need a resolver"); }, async () => {
+    await nextTopperApi(
+      { method: "GET", url: "/api/nexttopper", headers: {} },
+      directRes,
+      { view: "play", file: download, locked: "0", purchased: "0" },
+    );
+  });
+  const direct = JSON.parse(directBody);
+  assert.equal(direct.kind, "mp4");
+  const directRelay = new URL(direct.proxyUrl, "https://arsvibe.vercel.app");
+  assert.equal(directRelay.pathname, "/api/media");
+  assert.equal(directRelay.searchParams.get("url"), download);
+
+  await withFetch(async () => jsonResponse({
+    data: { link: { file_url: download, token: "" } },
+  }), async () => {
+    const out = await ntStreamfilesPlay({
+      course: "1", content: "2", vdc: "fixture_0_1", locked: "0", purchased: "0",
+    });
+    assert.equal(out.success, true);
+    assert.equal(out.kind, "mp4");
+    const relay = new URL(out.proxyUrl, "https://arsvibe.vercel.app");
+    assert.equal(relay.pathname, "/api/media");
+    assert.equal(relay.searchParams.get("url"), download);
+  });
+});
+
+test("folder rows use a private cache because they can contain signed URLs and lock state", async () => {
+  const headers = {};
+  const res = {
+    statusCode: 200,
+    setHeader(key, value) { headers[String(key).toLowerCase()] = String(value); },
+    end() {},
+  };
+  await nextTopperApi(
+    { method: "GET", url: "/api/nexttopper", headers: {} },
+    res,
+    { view: "content", course: "", folder: "0" },
+  );
+  assert.match(headers["cache-control"], /^private/);
+  assert.doesNotMatch(headers["cache-control"], /public|s-maxage/);
 });
 
 test("the play API marks locked answers and play plans no-store", async () => {

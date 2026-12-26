@@ -1,0 +1,90 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import handler, { allowed, mediaCacheControl } from "../api/media.mjs";
+
+test("the media relay uses hostname suffixes, not substring matching", () => {
+  assert.equal(allowed("https://bucket.s3.amazonaws.com/lecture/segment.ts"), true);
+  assert.equal(allowed("https://bucket.s3.us-east-1.amazonaws.com/lecture/segment.ts"), true);
+  assert.equal(allowed("https://evilcloudfront.net/lecture/segment.ts"), false);
+  assert.equal(allowed("https://s3.amazonaws.com.evil.test/lecture/segment.ts"), false);
+  assert.equal(allowed("https://amazonaws.com/lecture/segment.ts"), false);
+  assert.equal(allowed("https://api.penpencil.co/file.pdf"), true);
+});
+
+test("video and signed media are never publicly cached", () => {
+  assert.equal(mediaCacheControl("https://cdn.cloudfront.net/lecture/segment.ts"), "private, max-age=0, no-store");
+  assert.equal(mediaCacheControl("https://cdn.cloudfront.net/lecture/master.mpd"), "private, max-age=0, no-store");
+  assert.equal(mediaCacheControl("https://cdn.cloudfront.net/lecture/file", "video/mp4"), "private, max-age=0, no-store");
+  assert.equal(mediaCacheControl("https://cdn.cloudfront.net/notes/file.pdf?Signature=abc&Expires=123"), "private, max-age=0, no-store");
+  assert.equal(mediaCacheControl("https://cdn.cloudfront.net/lecture/file", "application/octet-stream"), "private, max-age=0, no-store");
+});
+
+test("ordinary documents retain the existing short-lived document cache", () => {
+  assert.equal(mediaCacheControl("https://static.pw.live/notes/chapter.pdf"), "public, max-age=3600, s-maxage=86400");
+  assert.equal(mediaCacheControl("https://static.pw.live/images/cover.jpg", "image/jpeg"), "public, max-age=3600, s-maxage=86400");
+});
+
+function fakeResponse() {
+  const headers = {};
+  let body = "";
+  return {
+    statusCode: 200,
+    headersSent: false,
+    setHeader(key, value) { headers[String(key).toLowerCase()] = String(value); },
+    getHeader(key) { return headers[String(key).toLowerCase()]; },
+    write(chunk) { body += String(chunk || ""); return true; },
+    end(chunk) { if (chunk) body += String(chunk); this.headersSent = true; },
+    body: () => body,
+    headers,
+  };
+}
+
+test("the handler rejects a hostname suffix bypass before fetching", async () => {
+  const realFetch = globalThis.fetch;
+  let called = false;
+  globalThis.fetch = async () => { called = true; throw new Error("must not fetch"); };
+  const res = fakeResponse();
+  const target = "https://s3.amazonaws.com.evil.test/private.ts";
+  try {
+    await handler({
+      method: "GET",
+      url: `/api/media?url=${encodeURIComponent(target)}`,
+      headers: { host: "arsvibe.vercel.app" },
+    }, res);
+    assert.equal(res.statusCode, 400);
+    assert.equal(res.headers["cache-control"], "no-store");
+    assert.equal(called, false);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("the handler keeps signed regional-S3 video responses no-store and forwards Range", async () => {
+  const realFetch = globalThis.fetch;
+  const target = "https://bucket.s3.us-east-1.amazonaws.com/private/segment.mp4?Signature=abc";
+  let seen;
+  globalThis.fetch = async (url, options) => {
+    seen = { url: String(url), options };
+    return {
+      ok: true,
+      status: 206,
+      url: String(url),
+      headers: new Headers({ "content-type": "video/mp4", "content-range": "bytes 0-3/100" }),
+      body: null,
+    };
+  };
+  const res = fakeResponse();
+  try {
+    await handler({
+      method: "GET",
+      url: `/api/media?url=${encodeURIComponent(target)}`,
+      headers: { host: "arsvibe.vercel.app", range: "bytes=0-3" },
+    }, res);
+    assert.equal(res.statusCode, 206);
+    assert.match(res.headers["cache-control"], /no-store/);
+    assert.equal(seen.options.headers.Range, "bytes=0-3");
+    assert.equal(seen.url, target);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

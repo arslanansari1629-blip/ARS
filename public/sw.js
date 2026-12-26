@@ -31,7 +31,7 @@
    module with no way to notice: the deploy succeeds, the file on the server is
    new, and the browser never asks for it again. That is what "I fixed it but you
    still see the old behaviour" looks like — twice, in this project's history. */
-const VERSION = "arsvibe-v110";
+const VERSION = "arsvibe-v112";
 const SHELL_CACHE = `${VERSION}-shell`;
 const PAGE_CACHE = `${VERSION}-pages`;
 const FILE_CACHE = `${VERSION}-files`;
@@ -135,18 +135,34 @@ const isCatalogue = (url) => url.pathname === "/api/batches";
  * by `?url=`, which makes it the one API route worth keeping: a chapter of notes
  * read once should open again on a train. The video routes are excluded below.
  */
-const isVideoMedia = (url) => {
-  if (url.pathname !== "/api/media") return false;
+const mediaTarget = (url) => {
+  if (url.pathname !== "/api/media") return null;
   const target = url.searchParams.get("url") || "";
-  return /\.(ts|m4s|mp4|aac|m3u8|mpd)(?:$|\?)/i.test(target.split("#")[0]);
+  try { return new URL(target); } catch { return null; }
 };
-const isDocRelay = (url) =>
-  url.pathname === "/api/media" && url.searchParams.has("url") && !isVideoMedia(url);
+const isVideoMedia = (url) => {
+  const target = mediaTarget(url);
+  return Boolean(target && /\.(ts|m4s|mp4|m4a|aac|webm|ogg|mov|m3u8|mpd|key)$/i.test(target.pathname));
+};
+const isSignedMedia = (url) => {
+  const target = mediaTarget(url);
+  if (!target) return false;
+  return [...target.searchParams.keys()].some((key) =>
+    /^(?:sig|signature|expires|exp|token|key|policy|x-amz-signature|x-amz-credential|x-amz-date|x-amz-expires|cloudfront-policy|cloudfront-signature|cloudfront-key-pair-id|key-pair-id)$/i.test(key)
+  );
+};
+// Only known immutable documents are cacheable. In particular, an
+// extensionless video must never be treated as a PDF just because it uses
+// /api/media?url=....
+const isDocRelay = (url) => {
+  const target = mediaTarget(url);
+  return Boolean(target && /\.(pdf|png|jpe?g|webp|gif|svg|woff2?)$/i.test(target.pathname) && !isVideoMedia(url) && !isSignedMedia(url));
+};
 
-const isMedia = (url) =>
-  isVideoMedia(url) ||
-  /^\/api\/(download|sign|hls)\b/.test(url.pathname) ||
-  /\.(ts|m4s|mp4|m3u8|mpd)$/i.test(url.pathname);
+const isMedia = (url) => {
+  if (url.pathname === "/api/media") return !isDocRelay(url);
+  return /^\/api\/(download|sign|hls)\b/.test(url.pathname) || /\.(ts|m4s|mp4|m3u8|mpd)$/i.test(url.pathname);
+};
 
 const isFile = (url) =>
   isDocRelay(url) || (/\.(pdf|png|jpe?g|webp|svg|woff2?)$/i.test(url.pathname) && !url.pathname.startsWith("/assets/"));

@@ -18,6 +18,7 @@ import {
   ntExportCourse,
   rewriteNtPlaylist,
   rewriteNtDash,
+  rewriteNtDashForPlayer,
   splitNtCourseId,
 } from "../lib/nexttopper.mjs";
 import { resetStore } from "../lib/store.mjs";
@@ -259,6 +260,9 @@ test("playlist rewrite recurses playlists and relays binaries", () => {
   assert.equal(ntProxyAllowed("https://d123.cloudfront.net/x.m3u8"), true);
   assert.equal(ntProxyAllowed("https://evil.example/x.m3u8"), false);
   assert.equal(ntProxyAllowed("http://d123.cloudfront.net/x.m3u8"), false);
+  assert.equal(ntProxyAllowed("https://bucket.s3.us-east-1.amazonaws.com/x.mpd"), true);
+  assert.equal(ntProxyAllowed("https://amazonaws.com/x.mpd"), false);
+  assert.equal(ntProxyAllowed("https://s3.amazonaws.com.evil.test/x.mpd"), false);
 });
 
 test("playlist rewrite routes split audio renditions through the playlist proxy", () => {
@@ -280,6 +284,7 @@ test("the dedicated /ntwatch player page carries the upgraded contract", async (
   assert.match(js, /view: "play"/, "player must resolve streams via view=play");
   assert.match(js, /audioTracks/, "player must surface split audio tracks when upstream ships them");
   assert.match(js, /POS_KEY/, "player must persist resume position");
+  assert.match(js, /download:\s*item\.downloadUrl/, "next/previous lectures must retain extensionless download URLs");
   const catalogue = await readFile(new URL("../public/assets/nexttopper.js", import.meta.url), "utf8");
   assert.match(catalogue, /ntPlayerUrl/, "catalogue video clicks must use the dedicated player URL helper");
   assert.match(catalogue, /"\/ntwatch"/, "the dedicated player path must remain /ntwatch");
@@ -288,11 +293,77 @@ test("the dedicated /ntwatch player page carries the upgraded contract", async (
 test("DASH manifests rewrite media and init URLs without eating template tokens", () => {
   const mpd = '<MPD><Period><Representation><BaseURL>https://cdn.cloudfront.net/v/360/</BaseURL><SegmentTemplate initialization="init.mp4" media="seg_$Number$.m4s"/><SegmentList><Initialization sourceURL="list-init.mp4"/><SegmentURL media="list-1.m4s"/></SegmentList></Representation></Period></MPD>';
   const out = rewriteNtDash(mpd, "https://cdn.cloudfront.net/v/master.mpd");
-  assert.match(out, /<BaseURL>https:\/\/cdn\.cloudfront\.net\/v\/360\/<\/BaseURL>/);
+  assert.doesNotMatch(out, /<BaseURL/i, "a CDN BaseURL must not capture relay paths");
   assert.match(out, /initialization="\/api\/media\?url=[^"]*init\.mp4"/);
   assert.match(out, /media="\/api\/media\?url=[^"]*seg_\$Number\$\.m4s"/);
   assert.match(out, /sourceURL="\/api\/media\?url=[^"]*list-init\.mp4"/);
   assert.match(out, /media="\/api\/media\?url=[^"]*list-1\.m4s"/);
+});
+
+test("DASH rewriting respects nested BaseURLs and escapes playlist query strings", () => {
+  const mpd = '<MPD><BaseURL>https://cdn.cloudfront.net/root/</BaseURL><Period><BaseURL>360/</BaseURL><Representation><SegmentTemplate media="seg_$Number$.m4s" initialization="init.mp4"/><xlink:href xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="other.mpd"/></Representation></Period></MPD>';
+  const out = rewriteNtDash(mpd, "https://cdn.cloudfront.net/v/master.mpd");
+  assert.match(out, /seg_\$Number\$\.m4s/);
+  assert.ok(out.includes(encodeURIComponent("https://cdn.cloudfront.net/root/360/seg_$Number$.m4s").replace(/%24/gi, "$")));
+  assert.match(out, /xlink:href="\/api\/nexttopper\?view=playlist&amp;u=/);
+  assert.doesNotMatch(out, /<BaseURL/i);
+});
+
+test("player DASH mode preserves BaseURL alternatives and resolves special references", () => {
+  const mpd = '<MPD><BaseURL>https://a.cloudfront.net/root/</BaseURL><BaseURL>https://b.cloudfront.net/other/</BaseURL><Location>refresh.mpd?x=1&amp;y=2</Location><Period><BaseURL>360/</BaseURL><Representation><SegmentTemplate media="seg_$Number$.m4s" initialization="init.mp4"/><xlink:href xmlns:xlink="http://www.w3.org/1999/xlink" xlink:actuate="onLoad" xlink:href="other.mpd"/></Representation></Period></MPD>';
+  const out = rewriteNtDashForPlayer(mpd, "https://cdn.cloudfront.net/v/master.mpd");
+  assert.match(out, /<BaseURL>https:\/\/a\.cloudfront\.net\/root\/<\/BaseURL>/);
+  assert.match(out, /<BaseURL>https:\/\/b\.cloudfront\.net\/other\/<\/BaseURL>/);
+  assert.match(out, /<Period><BaseURL>360\/<\/BaseURL>/, "nested relative bases must remain selectable by Dash.js");
+  assert.ok(out.includes('<Location>https://cdn.cloudfront.net/v/refresh.mpd?x=1&amp;y=2</Location>'));
+  assert.ok(out.includes('xlink:href="https://a.cloudfront.net/root/360/other.mpd"'));
+  assert.ok(out.includes('media="seg_$Number$.m4s"'), "Dash.js must substitute templates after BaseURL selection");
+  assert.doesNotMatch(out, /\/api\/media\?url=/, "player mode must not flatten the media templates");
+});
+
+test("DASH rewriting leaves empty locations and fragment/URN XLink references alone", () => {
+  const mpd = '<MPD><Location></Location><Period><Representation xlink:href="#part" xmlns:xlink="http://www.w3.org/1999/xlink"/><Representation xlink:href="urn:mpeg:dash:resolve-to-zero:" xmlns:xlink="http://www.w3.org/1999/xlink"/></Period></MPD>';
+  for (const rewrite of [rewriteNtDash, rewriteNtDashForPlayer]) {
+    const out = rewrite(mpd, "https://cdn.cloudfront.net/v/master.mpd");
+    assert.ok(out.includes("<Location></Location>"));
+    assert.ok(out.includes('xlink:href="#part"'));
+    assert.ok(out.includes('xlink:href="urn:mpeg:dash:resolve-to-zero:"'));
+    assert.doesNotMatch(out, /resolve-to-zero%3A/);
+  }
+});
+
+test("player DASH mode supplies the original manifest directory when BaseURL is absent", () => {
+  const out = rewriteNtDashForPlayer('<MPD><Period><Representation><SegmentTemplate media="seg_$Number$.m4s"/></Representation></Period></MPD>', "https://cdn.cloudfront.net/v/master.mpd");
+  assert.ok(out.startsWith('<MPD><BaseURL>https://cdn.cloudfront.net/v/</BaseURL><Period>'));
+  assert.ok(out.includes('media="seg_$Number$.m4s"'));
+});
+
+test("the playlist handler serves player mode with preserved bases and no-store", async () => {
+  const realFetch = globalThis.fetch;
+  const mpd = '<MPD><BaseURL>https://a.cloudfront.net/root/</BaseURL><BaseURL>https://b.cloudfront.net/other/</BaseURL><Period><Representation><SegmentTemplate media="seg_$Number$.m4s"/></Representation></Period></MPD>';
+  globalThis.fetch = async () => ({
+    ok: true,
+    status: 200,
+    headers: { get: () => "application/dash+xml" },
+    text: async () => mpd,
+  });
+  const res = fakeRes();
+  try {
+    await nextTopperApi(
+      { method: "GET", url: "/api/nexttopper", headers: {} },
+      res,
+      { view: "playlist", player: "1", u: "https://cdn.cloudfront.net/v/master.mpd" },
+    );
+    await res.done;
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.headers["cache-control"], "no-store");
+    assert.equal(res.headers["x-nt-proxy"], "dash-player");
+    assert.match(res.text(), /https:\/\/a\.cloudfront\.net\/root\//);
+    assert.match(res.text(), /https:\/\/b\.cloudfront\.net\/other\//);
+    assert.match(res.text(), /media="seg_\$Number\$\.m4s"/);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });
 
 test("a DASH play plan uses the Next Toppers playlist proxy", async () => {
@@ -300,6 +371,7 @@ test("a DASH play plan uses the Next Toppers playlist proxy", async () => {
   assert.equal(out.body.success, true);
   assert.equal(out.body.kind, "dash");
   assert.match(out.body.proxyUrl, /view=playlist&u=/);
+  assert.match(out.body.playerProxyUrl, /view=playlist&player=1&u=/);
 });
 
 test("the raw probe refuses to wander off the NT tree", async () => {
@@ -615,7 +687,7 @@ test("the watch page defers the Up Next folder request until playback or idle", 
   const js = await readFile(new URL("../public/assets/ntwatch.js", import.meta.url), "utf8");
   assert.match(js, /v\.addEventListener\("playing", scheduleUpNext/, "the sidebar must not compete with the first frame");
   assert.match(js, /requestIdleCallback/, "the sidebar fallback should run when the browser is idle");
-  assert.match(js, /Promise\.any\(attempts\)/, "browser fallback hops must race instead of waiting serially");
+  assert.match(js, /Promise\.all\(attempts\.map/, "browser fallback hops must start in parallel instead of waiting serially");
   assert.match(js, /ntAbort\(6000\)/, "each browser fallback hop needs a bounded wait");
 });
 

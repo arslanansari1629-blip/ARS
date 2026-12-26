@@ -110,6 +110,11 @@ export async function ntApiRequest(path, { timeoutMs = 6000, allowFailure = fals
     const fallback = failures.find((reason) => reason?.ntData?.needsDirect) ||
       (allowFailure ? failures.find((reason) => reason?.ntData) : null);
     if (fallback) return { data: fallback.ntData, origin: fallback.ntOrigin };
+    const jsonFailure = failures.find((reason) => reason?.ntData);
+    if (jsonFailure) {
+      error.ntData = jsonFailure.ntData;
+      error.ntOrigin = jsonFailure.ntOrigin;
+    }
     throw error;
   }
 }
@@ -122,6 +127,69 @@ export function ntApiUrl(path, origin) {
   try { current = location.origin; } catch { /* non-browser */ }
   const base = origin || current || NT_MAIN_SITE;
   return new URL(path, `${String(base).replace(/\/+$/, "")}/`).toString();
+}
+
+/** Return the same-origin relay for a final Dash.js request URL.
+ * Dash.js has already resolved BaseURLs and substituted template tokens when
+ * this runs, so relaying here preserves nested/multiple BaseURLs and avoids
+ * asking a CDN for a relative `/api/...` path. Non-GET license requests are
+ * deliberately left alone by ntDashRequestModifier. */
+export function ntDashRequestUrl(raw, origin = "") {
+  if (typeof raw !== "string" || !raw) return "";
+  let current = "";
+  try { current = location.origin; } catch { /* non-browser test/import */ }
+  const apiOrigin = origin || current;
+  let url;
+  try {
+    const base = typeof location !== "undefined" && location.href ? location.href : `${apiOrigin || NT_MAIN_SITE}/`;
+    url = new URL(raw, base);
+  } catch {
+    return "";
+  }
+  if (url.origin === current || (apiOrigin && url.origin === apiOrigin)) return "";
+  if (!/^https?:$/i.test(url.protocol)) return "";
+  // Do not leave an unknown external URL for Dash.js to fetch directly.
+  // The server-side relay has the authoritative allowlist and rejects hosts
+  // it does not trust, so an external reference fails closed instead.
+  const isMpd = /\.mpd$/i.test(url.pathname);
+  const isPlaylist = isMpd || /\.m3u8?$/i.test(url.pathname);
+  const target = isMpd
+    ? `/api/nexttopper?view=playlist&player=1&u=${encodeURIComponent(url.toString())}`
+    : isPlaylist
+      ? `/api/nexttopper?view=playlist&u=${encodeURIComponent(url.toString())}`
+      : `/api/media?url=${encodeURIComponent(url.toString())}`;
+  return ntApiUrl(target, apiOrigin || NT_MAIN_SITE);
+}
+
+/** Dash.js RequestModifier hook. Only safe media/manifest GETs are relayed;
+ * authorization/license POSTs must retain their original method and body. */
+export function ntDashRequestModifier(request, origin = "") {
+  if (!request || typeof request.url !== "string") return request;
+  if (request.method && !/^(?:GET|HEAD)$/i.test(request.method)) return request;
+  const rewritten = ntDashRequestUrl(request.url, origin);
+  if (rewritten) request.url = rewritten;
+  return request;
+}
+
+/** Install the relay into Dash.js's own request pipeline. Both the XHR and
+ * fetch loaders call modifyRequest with the full request (including method)
+ * before dispatch. Keep modifyRequestURL untouched: it receives only a URL
+ * string and therefore cannot protect a license POST. */
+export function ntInstallDashRequestModifier(dashjs, context, origin = "") {
+  try {
+    const factory = dashjs?.FactoryMaker?.getSingletonFactoryByName?.("RequestModifier");
+    if (!factory) return false;
+    const modifier = factory(context).getInstance();
+    const original = modifier.modifyRequest;
+    modifier.modifyRequest = (request) => {
+      const result = typeof original === "function" ? original.call(modifier, request) : null;
+      const relay = () => ntDashRequestModifier(request, origin);
+      return result && typeof result.then === "function" ? result.then(relay) : relay();
+    };
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Catalogue clicks use the requested Vercel player when the catalogue is

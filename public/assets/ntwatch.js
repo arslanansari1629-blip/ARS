@@ -9,7 +9,7 @@
    them (hls.audioTracks), because our playlist rewrite routes
    EXT-X-MEDIA through the playlist proxy, never the plain relay. */
 
-import { ntApiRequest, ntApiUrl, ntPlayerUrl, ntTimeoutSignal as ntAbort, NT_MAIN_SITE, NT_PLAYER_SITE } from "./nt-api.js";
+import { ntApiRequest, ntApiUrl, ntPlayerUrl, ntTimeoutSignal as ntAbort, ntInstallDashRequestModifier, NT_MAIN_SITE } from "./nt-api.js";
 
 const $ = (s) => document.querySelector(s);
 const q = new URLSearchParams(location.search);
@@ -17,7 +17,7 @@ const courseId = q.get("course") || "";
 const contentId = q.get("content") || "";
 const folderId = q.get("folder") || "0";
 const title = q.get("title") || "Lecture";
-const queryFlag = (value) => value === "1" || String(value || "").toLowerCase() === "true";
+const queryFlag = (value) => value === 1 || value === true || value === "1" || String(value || "").toLowerCase() === "true";
 const locked = queryFlag(q.get("locked")) && !queryFlag(q.get("purchased"));
 const POS_KEY = (id) => `arsvibe.nt.pos.${id}`;
 
@@ -44,8 +44,7 @@ $("#ntwTitle").textContent = title;
 $("#ntwStageTitle").textContent = title;
 document.title = `${title} — Next Toppers · ArsVibe`;
 $("#ntwMeta").textContent = q.get("courseTitle") || "Next Toppers";
-const playerPageUrl = new URL("/ntwatch", NT_PLAYER_SITE);
-playerPageUrl.search = location.search;
+const playerPageUrl = new URL(ntPlayerUrl(location.search));
 const playerUrlElement = $("#ntwPlayerUrl");
 if (playerUrlElement) playerUrlElement.textContent = playerPageUrl.toString();
 $("#ntwBack").addEventListener("click", () => {
@@ -83,27 +82,57 @@ const NT_PLAY_RELAYS = [
   (u) => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}`,
 ];
 
-function ntBrowserDeepUrl(node, depth = 0) {
-  if (!node || depth > 6) return "";
-  if (typeof node === "string") return /^https?:\/\/\S+\.(?:m3u8|mpd|mp4|pdf)(?:\?\S*)?$/i.test(node.trim()) ? node.trim() : "";
+function ntIsDownloadUrl(raw) {
+  try {
+    return /\/file_library\/videos\/download(?:\/|$)/i.test(new URL(String(raw)).pathname);
+  } catch {
+    return false;
+  }
+}
+
+function ntBrowserMediaUrl(raw) {
+  const url = String(raw || "").trim();
+  try {
+    const parsed = new URL(url);
+    if (!/^https?:$/i.test(parsed.protocol)) return null;
+    if (!/\.(?:m3u8|mpd|mp4|pdf)$/i.test(parsed.pathname) && !ntIsDownloadUrl(url)) return null;
+    return { url };
+  } catch {
+    return null;
+  }
+}
+
+function ntBrowserDeepLink(node, depth = 0) {
+  if (!node || depth > 6) return null;
+  if (typeof node === "string") return ntBrowserMediaUrl(node);
   if (Array.isArray(node)) {
-    for (const x of node) {
-      const hit = ntBrowserDeepUrl(x, depth + 1);
+    for (const value of node) {
+      const hit = ntBrowserDeepLink(value, depth + 1);
       if (hit) return hit;
     }
-    return "";
+    return null;
   }
-  if (typeof node === "object") {
-    for (const k of ["file_url", "url", "m3u8_url", "stream_url", "link"]) {
-      const hit = ntBrowserDeepUrl(node[k], depth + 1);
-      if (hit) return hit;
-    }
-    for (const val of Object.values(node)) {
-      const hit = ntBrowserDeepUrl(val, depth + 1);
-      if (hit) return hit;
-    }
+  if (typeof node !== "object") return null;
+  const token = String(node.token || node.license_token || node.licenseToken || node.drm_token || node.drmToken || "");
+  const purchased = queryFlag(node.is_purchased ?? node.isPurchased ?? node.purchased);
+  const locked = queryFlag(node.is_locked ?? node.isLocked ?? node.locked) && !purchased;
+  const drm = queryFlag(node.drm) || queryFlag(node.drm_protected) || queryFlag(node.is_drm);
+  const withMeta = (hit) => hit ? {
+    ...hit,
+    token: hit.token || token,
+    locked: Boolean(hit.locked || locked),
+    purchased: Boolean(hit.purchased || purchased),
+    drm: Boolean(hit.drm || drm),
+  } : null;
+  for (const key of ["file_url", "url", "m3u8_url", "stream_url", "link"]) {
+    const hit = ntBrowserDeepLink(node[key], depth + 1);
+    if (hit) return withMeta(hit);
   }
-  return "";
+  for (const value of Object.values(node)) {
+    const hit = ntBrowserDeepLink(value, depth + 1);
+    if (hit) return withMeta(hit);
+  }
+  return null;
 }
 
 async function ntBrowserResolvePlay() {
@@ -118,10 +147,19 @@ async function ntBrowserResolvePlay() {
       `https://apps.nexthope.sbs/nexttopper/api/content-details?course_id=${encodeURIComponent(courseId)}&content_id=${encodeURIComponent(contentId)}&parent_course_id=0&vdc_id=${encodeURIComponent(vdcId)}`
     );
 
-  const playable = (url) => {
+  const playable = (link) => {
+    const url = link?.url || "";
+    const download = link?.download === true || ntIsDownloadUrl(url);
+    if (!url) return null;
+    if (link.locked && !link.purchased) {
+      return { success: false, locked: true, error: "Ye content upstream par locked hai (purchase required)." };
+    }
+    if (link.drm || link.token) {
+      return { success: false, drm: true, error: "This lecture is Widevine-DRM upstream; DRM playback is not wired yet." };
+    }
     const isHls = /\.m3u8($|\?)/i.test(url);
     const isDash = /\.mpd($|\?)/i.test(url);
-    const isMp4 = /\.mp4($|\?)/i.test(url);
+    const isMp4 = /\.mp4($|\?)/i.test(url) || download;
     return {
       success: true,
       kind: isHls ? "hls" : isDash ? "dash" : isMp4 ? "mp4" : "file",
@@ -134,6 +172,7 @@ async function ntBrowserResolvePlay() {
         : isMp4
           ? ntApiUrl(`/api/media?url=${encodeURIComponent(url)}`, NT_MAIN_SITE)
           : url,
+      ...(isDash ? { playerProxyUrl: ntApiUrl(`/api/nexttopper?view=playlist&player=1&u=${encodeURIComponent(url)}`, NT_MAIN_SITE) } : {}),
       via: "browser-direct",
     };
   };
@@ -148,25 +187,43 @@ async function ntBrowserResolvePlay() {
         const res = await fetch(wrap(target), { headers: { Accept: "application/json, */*" }, signal: ntAbort(6000) });
         if (!res.ok) throw new Error(`Upstream answered ${res.status}`);
         const json = await res.json();
-        const url = ntBrowserDeepUrl(json);
-        const result = url ? playable(url) : null;
+        const link = ntBrowserDeepLink(json);
+        const result = link ? playable(link) : null;
         if (!result) throw new Error("No playable stream in the upstream answer");
         return result;
       })());
     }
   }
-  // An explicit public file needs no resolver round trip at all.
-  const direct = q.get("file") || "";
-  if (direct && /\.(m3u8|mpd|mp4)($|\?)/i.test(direct)) {
-    const result = playable(direct);
+  // Explicit public files and quality downloads need no resolver round trip.
+  // The latter are commonly extensionless MP4s, so mark them for the media
+  // relay instead of accidentally attaching the direct CDN URL.
+  const explicit = [
+    { url: q.get("file") || "", download: false },
+    { url: q.get("download") || "", download: true },
+  ];
+  for (const candidate of explicit) {
+    if (!candidate.url) continue;
+    if (!candidate.download && !/\.(m3u8|mpd|mp4)($|\?)/i.test(candidate.url) && !ntIsDownloadUrl(candidate.url)) continue;
+    if (candidate.download && /\.pdf($|\?)/i.test(candidate.url)) continue;
+    const result = playable({
+      url: candidate.url,
+      locked,
+      purchased: queryFlag(q.get("purchased")),
+      drm: queryFlag(q.get("drm")),
+      download: candidate.download,
+    });
     if (result) attempts.push(Promise.resolve(result));
   }
   if (!attempts.length) return null;
-  try {
-    return await Promise.any(attempts);
-  } catch {
-    return null;
-  }
+  // Wait for the bounded parallel attempts before choosing. A locked/DRM
+  // answer is an authorization result, not a failed transport to race away.
+  const settled = await Promise.all(attempts.map((attempt) => attempt.then(
+    (value) => ({ status: "fulfilled", value }),
+    (reason) => ({ status: "rejected", reason })
+  )));
+  const refusal = settled.map((entry) => entry.value).find((value) => value?.locked || value?.drm);
+  if (refusal) return refusal;
+  return settled.map((entry) => entry.value).find((value) => value?.success) || null;
 }
 
 let hlsLibraryPromise = null;
@@ -287,6 +344,24 @@ function armStallWatchdog() {
   }, 5000);
 }
 
+function createDashPlayer(dashjs, origin) {
+  const context = {};
+  let player;
+  let usedContext = false;
+  try {
+    player = dashjs.MediaPlayer(context).create();
+    usedContext = true;
+  } catch {
+    player = dashjs.MediaPlayer().create();
+  }
+  if (!usedContext) return { player, relayed: false };
+  try {
+    return { player, relayed: ntInstallDashRequestModifier(dashjs, context, origin) };
+  } catch {
+    return { player, relayed: false };
+  }
+}
+
 async function resolve(warmHls = null, warmDash = null) {
   const generation = ++resolveGeneration;
   stopEngines();
@@ -317,7 +392,11 @@ async function resolve(warmHls = null, warmDash = null) {
     if (generation !== resolveGeneration) return;
     d = answer.data;
     apiOrigin = answer.origin;
-  } catch { /* browser-direct fallback below */ }
+  } catch (error) {
+    // Keep a valid JSON refusal: it is not a transport failure and must not
+    // trigger a browser retry that could bypass its lock/DRM instruction.
+    d = error?.ntData || null;
+  }
 
   if (generation !== resolveGeneration) return;
   if (d?.locked || d?.drm) {
@@ -325,7 +404,7 @@ async function resolve(warmHls = null, warmDash = null) {
     note(d.drm ? "Ye lecture Widevine-DRM upstream par hai; isme playback available nahi hai." : "Ye content upstream par locked hai (purchase required).");
     return;
   }
-  if (!d?.success) {
+  if (!d?.success && (d?.needsDirect || !d)) {
     note("Seedha upstream se stream maang rahe hain…");
     d = (await ntBrowserResolvePlay()) || d;
   }
@@ -346,6 +425,9 @@ async function resolve(warmHls = null, warmDash = null) {
   // vice versa) for every playlist and segment.
   if (d.proxyUrl) {
     try { d.proxyUrl = ntApiUrl(d.proxyUrl, apiOrigin); } catch { /* keep the original */ }
+  }
+  if (d.playerProxyUrl) {
+    try { d.playerProxyUrl = ntApiUrl(d.playerProxyUrl, apiOrigin); } catch { /* keep the original */ }
   }
   if (d.kind === "youtube") {
     const m = d.url.match(/(?:v=|youtu\.be\/)([\w-]{6,})/);
@@ -379,7 +461,8 @@ async function resolve(warmHls = null, warmDash = null) {
     if (dashjs) {
       let nativeTried = false;
       try {
-        dash = dashjs.MediaPlayer().create();
+        const created = createDashPlayer(dashjs, apiOrigin);
+        dash = created.player;
         dash.updateSettings?.({
           streaming: {
             abr: { autoSwitchBitrate: { video: true }, initialBitrate: { video: 800 } },
@@ -405,7 +488,8 @@ async function resolve(warmHls = null, warmDash = null) {
           spin(false);
           note("DASH stream ruk gaya — ↻ se fresh try karo.");
         });
-        dash.initialize(v, src, false);
+        const dashSource = created.relayed && d.playerProxyUrl ? d.playerProxyUrl : src;
+        dash.initialize(v, dashSource, false);
         spin(false);
         note("Lecture ready hai (DASH)");
         return;
@@ -709,6 +793,7 @@ $("#ntwFull").addEventListener("click", () => {
 function goTo(item) {
   const qs = new URLSearchParams({
     course: courseId, content: item.id, vdc: item.vdcId || "", file: item.fileUrl || "",
+    download: item.downloadUrl || "",
     title: item.title, folder: folderId, courseTitle: q.get("courseTitle") || "",
     locked: item.locked ? "1" : "0", purchased: item.purchased ? "1" : "0",
   });

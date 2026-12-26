@@ -181,6 +181,31 @@
       ]
     },
     {
+      "source": "/api/batches",
+      "has": [
+        {
+          "type": "query",
+          "key": "action",
+          "value": "nexttopper"
+        }
+      ],
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
+    },
+    {
+      "source": "/api/nexttopper",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
+    },
+    {
       "source": "/(.*)",
       "headers": [
         {

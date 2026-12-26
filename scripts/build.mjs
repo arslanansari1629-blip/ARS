@@ -24,6 +24,7 @@ const REQUIRED_PAGES = [
   "chapter.html",
   "lecture.html",
   "watch.html",
+  "ntwatch.html",
   "viewer.html",
   "login.html",
   "dashboard.html",
