@@ -293,6 +293,64 @@ test("the exact lecture keeps explicit HLS ahead of a resolver MP4 and download"
   }
 });
 
+test("a DRM refusal survives the exact lecture fallback race", async () => {
+  const hls = "https://dbil3go8szhu6.cloudfront.net/file_library/videos/channel_vod_non_drm_hls/4944172/179647652946641664920/179647652946641664920_1664920.m3u8";
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const target = String(url);
+    const drm = target.includes("nt.streamfiles.eu.org") && target.includes("get-video-drm");
+    return {
+      ok: drm,
+      status: drm ? 200 : 403,
+      headers: { get: () => "application/json" },
+      text: async () => JSON.stringify(drm
+        ? { data: { link: { file_url: "https://cdn.cloudfront.net/private.mpd", token: "license-token" } } }
+        : { error: "challenged" }),
+    };
+  };
+  try {
+    const out = await call({
+      view: "play", course: "264", content: "35222", vdc: "4944172_0_4146206549262601",
+      file: hls, locked: "0", purchased: "0",
+    });
+    assert.equal(out.body.success, false);
+    assert.equal(out.body.drm, true);
+    assert.notEqual(out.body.url, hls);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("an explicit HLS fallback cannot race past a delayed DRM refusal", async () => {
+  const hls = "https://dbil3go8szhu6.cloudfront.net/file_library/videos/channel_vod_non_drm_hls/4944172/179647652946641664920/179647652946641664920_1664920.m3u8";
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const target = String(url);
+    if (target.includes("api.allorigins.win/raw")) {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      return {
+        ok: true, status: 200, headers: { get: () => "application/json" },
+        text: async () => JSON.stringify({ data: { data: { link: { file_url: "https://cdn.cloudfront.net/private.mpd", token: "license-token" } } } }),
+      };
+    }
+    return {
+      ok: false, status: 503, headers: { get: () => "application/json" },
+      text: async () => JSON.stringify({ error: "resolver unavailable" }),
+    };
+  };
+  try {
+    const out = await call({
+      view: "play", course: "264", content: "35222", vdc: "4944172_0_4146206549262601",
+      file: hls, locked: "0", purchased: "0",
+    });
+    assert.equal(out.body.success, false);
+    assert.equal(out.body.drm, true);
+    assert.notEqual(out.body.url, hls);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
 test("playlist rewrite recurses playlists and relays binaries", () => {
   const out = rewriteNtPlaylist(
     '#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI="key.bin"\nseg1.ts\nvariant.m3u8\n',
