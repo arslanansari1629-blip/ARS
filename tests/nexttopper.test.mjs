@@ -99,6 +99,8 @@ test("content rows preserve upstream lock and purchase flags", () => {
   const explicitWins = normalizeNtItem({ id: "35225", title: "Explicit lock", locked: 0, is_locked: 1, purchased: 0, is_purchased: 0 });
   assert.equal(explicitWins.locked, 1);
   assert.equal(explicitWins.purchased, 0);
+  const drm = normalizeNtItem({ id: "35226", title: "DRM lecture", data: { file_url: "https://cdn.cloudfront.net/private.m3u8", drm: 0, is_drm: 1 } });
+  assert.equal(drm.drm, 1, "a false alias must not erase an explicit DRM marker");
 });
 
 test("batches view asks direct POST first — the same fields, now also carried as GET params for the relays", async () => {
@@ -288,6 +290,31 @@ test("the exact lecture keeps explicit HLS ahead of a resolver MP4 and download"
     assert.equal(out.body.url, hls);
     assert.match(out.body.proxyUrl, /view=playlist/);
     assert.notEqual(out.body.url, download);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("an explicit DRM flag cannot be raced past by fallback URLs", async () => {
+  const hls = "https://dbil3go8szhu6.cloudfront.net/file_library/videos/channel_vod_non_drm_hls/4944172/179647652946641664920/179647652946641664920_1664920.m3u8";
+  const download = "https://dylnd2lqy6eys.cloudfront.net/file_library/videos/download/4944172/1796476827_7870191364638426/179647652946641664920_240";
+  const realFetch = globalThis.fetch;
+  let called = false;
+  globalThis.fetch = async () => {
+    called = true;
+    throw new Error("an explicit DRM refusal must not fetch a fallback");
+  };
+  try {
+    for (const params of [
+      { view: "play", file: hls, download, locked: "0", purchased: "0", drm: "1" },
+      { view: "play", source: "streamfiles", course: "264", content: "35222", vdc: "4944172_0_4146206549262601", file: hls, download, locked: "0", purchased: "0", drm: "1" },
+    ]) {
+      const out = await call(params);
+      assert.equal(out.body.success, false);
+      assert.equal(out.body.drm, true);
+      assert.notEqual(out.body.url, hls);
+    }
+    assert.equal(called, false, "the DRM refusal must be decided before upstream fallback requests");
   } finally {
     globalThis.fetch = realFetch;
   }

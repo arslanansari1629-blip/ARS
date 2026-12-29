@@ -19,6 +19,7 @@ const folderId = q.get("folder") || "0";
 const title = q.get("title") || "Lecture";
 const queryFlag = (value) => value === 1 || value === true || value === "1" || String(value || "").toLowerCase() === "true";
 const locked = queryFlag(q.get("locked")) && !queryFlag(q.get("purchased"));
+const requestedDrm = ["drm", "drm_protected", "is_drm"].some((key) => queryFlag(q.get(key)));
 const resolverRefusalType = (data) => {
   if (queryFlag(data?.drm ?? data?.drm_protected ?? data?.is_drm)) return "drm";
   const lockValue = data?.is_locked ?? data?.isLocked ?? data?.locked;
@@ -182,8 +183,9 @@ function ntBrowserDeepLink(node, depth = 0) {
 
 async function ntBrowserResolvePlay() {
   // A direct browser request is a fallback transport, never an authorization
-  // bypass. An unpurchased locked leaf stops here even if a file URL was supplied.
-  if (locked) return null;
+  // bypass. An unpurchased locked or explicitly DRM-marked leaf stops here even
+  // if a file URL was supplied.
+  if (locked || requestedDrm) return null;
   const vdcId = q.get("vdc") || "";
   const tries = [];
   if (vdcId) tries.push(`https://apps.nexthope.sbs/nexttopper/api/vc?${encodeURIComponent(vdcId)}`);
@@ -469,11 +471,10 @@ async function resolve(warmHls = null, warmDash = null) {
   stopEngines();
   shell.classList.remove("is-locked");
   spin(true);
-  if (locked) {
-    shell.classList.add("is-locked");
-    spin(false);
-    setStageMessage("Purchase required", "This lecture is locked upstream. Your purchase keeps it protected.");
-    note("Ye content upstream par locked hai (purchase required).");
+  if (locked || requestedDrm) {
+    // A URL-supplied lock/DRM flag is an authorization answer too. Show the
+    // same refusal as the resolver instead of racing a supplied fallback URL.
+    showResolverRefusal({ locked, drm: requestedDrm });
     return;
   }
   note("Stream taiyaar kar rahe hain…");
@@ -486,6 +487,7 @@ async function resolve(warmHls = null, warmDash = null) {
     vdc: q.get("vdc") || "",
     locked: q.get("locked") || (locked ? "1" : "0"),
     purchased: q.get("purchased") || "0",
+    drm: q.get("drm") || q.get("drm_protected") || q.get("is_drm") || "",
   });
 
   let d = null;
@@ -505,7 +507,7 @@ async function resolve(warmHls = null, warmDash = null) {
 
   if (generation !== resolveGeneration) return;
   if (showResolverRefusal(d)) return;
-  if (d?.needsDirect || !d) {
+  if (d?.needsDirect || !d?.success) {
     note("Seedha upstream se stream maang rahe hain…");
     // A successful download plan can still be only a fallback when the VDC
     // resolver was challenged. Let the browser try the canonical /vc or
@@ -769,8 +771,8 @@ function buildAudio() {
 
 /* ---------- controls ---------- */
 const togglePlay = () => {
-  if (locked) {
-    note("Ye content upstream par locked hai (purchase required).");
+  if (locked || requestedDrm) {
+    showResolverRefusal({ locked, drm: requestedDrm });
     return;
   }
   // A pending/rejected autoplay request can leave paused=false without a
@@ -989,6 +991,7 @@ function goTo(item) {
     download: item.downloadUrl || "",
     title: item.title, folder: folderId, courseTitle: q.get("courseTitle") || "",
     locked: queryFlag(item.locked) ? "1" : "0", purchased: queryFlag(item.purchased) ? "1" : "0",
+    drm: queryFlag(item.drm) ? "1" : "0",
   });
   location.href = ntPlayerUrl(qs.toString());
 }
@@ -1028,6 +1031,16 @@ function siblingField(raw, ...keys) {
   return "";
 }
 
+function siblingAnyFlag(raw, ...keys) {
+  for (const key of keys) {
+    const camel = key.replace(/_([a-z])/g, (match, letter) => letter.toUpperCase());
+    for (const source of [raw, raw?.data]) {
+      if (source && typeof source === "object" && queryFlag(source[key] ?? source[camel])) return true;
+    }
+  }
+  return false;
+}
+
 /** Only HTTPS images (or same-origin HTTP in local preview) are safe to put
  *  in the sidebar. Upstream titles are always assigned with textContent. */
 function siblingThumbnail(raw) {
@@ -1047,6 +1060,7 @@ function normalizeSibling(raw) {
   if (!rawKind && !siblingField(raw, "file_url", "fileUrl", "download_url", "downloadUrl", "vdc_id", "vdcId")) return null;
   const isLocked = queryFlag(siblingField(raw, "is_locked", "isLocked", "locked"));
   const isPurchased = queryFlag(siblingField(raw, "is_purchased", "isPurchased", "purchased"));
+  const isDrm = siblingAnyFlag(raw, "drm", "drm_protected", "is_drm");
   return {
     ...raw,
     id,
@@ -1059,6 +1073,7 @@ function normalizeSibling(raw) {
     vdcId: String(siblingField(raw, "vdc_id", "vdcId", "video_id") || "").trim(),
     locked: isLocked ? 1 : 0,
     purchased: isPurchased ? 1 : 0,
+    drm: isDrm ? 1 : 0,
   };
 }
 

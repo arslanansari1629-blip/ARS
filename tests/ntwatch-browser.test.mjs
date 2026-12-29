@@ -99,6 +99,25 @@ test("the exact locked fixture stops before any network playback request", async
   } finally { await session.close(); }
 });
 
+test("an explicit DRM query refusal stops before network playback requests", async () => {
+  let fetches = 0;
+  let engineCreated = false;
+  class NoHls extends FakeHls {
+    constructor(...args) { super(...args); engineCreated = true; }
+  }
+  const hls = "https://cdn.cloudfront.net/public.m3u8";
+  const session = await boot(`https://arsvibe.vercel.app/ntwatch?${fixture}&drm=1&file=${encodeURIComponent(hls)}&locked=0&purchased=0&title=Lecture`, {
+    Hls: NoHls,
+    fetchImpl: async () => { fetches += 1; throw new Error("DRM refusal must not fetch"); },
+  });
+  try {
+    await waitFor(() => /DRM|Widevine/i.test(session.window.document.querySelector("#ntwNote").textContent));
+    assert.equal(fetches, 0);
+    assert.equal(engineCreated, false);
+    assert.equal(session.window.document.querySelector("#ntwVideo").getAttribute("src"), null);
+  } finally { await session.close(); }
+});
+
 test("a browser-direct DRM token never becomes a playable DASH source", async () => {
   let engineCreated = false;
   class NoHls extends FakeHls {
@@ -150,6 +169,31 @@ test("a locked browser response wins over a different playable resolver answer",
   try {
     await waitFor(() => /locked|purchase/i.test(session.window.document.querySelector("#ntwNote").textContent));
     assert.equal(engineCreated, false);
+  } finally { await session.close(); }
+});
+
+test("a generic resolver outage still reaches an explicit HLS browser fallback", async () => {
+  const hls = "https://cdn.cloudfront.net/public.m3u8";
+  let created = null;
+  class CaptureHls extends FakeHls {
+    constructor(config) { super(config); created = this; }
+  }
+  const session = await boot(`https://arsvibe.vercel.app/ntwatch?course=264&content=35222&file=${encodeURIComponent(hls)}&locked=0&purchased=0&title=Lecture`, {
+    Hls: CaptureHls,
+    fetchImpl: async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/api/nexttopper") {
+        return playerJson({ success: false, error: "resolver unavailable" }, 502);
+      }
+      return playerJson({ error: "upstream challenge" }, 403);
+    },
+  });
+  try {
+    await waitFor(() => created?.source);
+    const source = new URL(created.source);
+    assert.equal(source.pathname, "/api/nexttopper");
+    assert.equal(source.searchParams.get("view"), "playlist");
+    assert.equal(source.searchParams.get("u"), hls);
   } finally { await session.close(); }
 });
 
@@ -268,6 +312,40 @@ test("Up Next falls back to the Streamfiles folder mirror", async () => {
     session.window.document.querySelector("#ntwVideo").dispatchEvent(new session.window.Event("playing"));
     await waitFor(() => session.window.document.querySelector('#ntwUpNext [data-go="35223"]'));
     assert.match(session.window.document.querySelector("#ntwUpNext").textContent, /Polynomials/);
+  } finally { await session.close(); }
+});
+
+test("Up Next carries DRM metadata into the next player URL", async () => {
+  const session = await boot(`https://arsvibe.vercel.app/ntwatch?course=264&folder=23537&content=35222&locked=0&purchased=0&title=Real%20Numbers`, {
+    fetchImpl: async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname !== "/api/nexttopper") throw new Error(`unexpected ${url}`);
+      if (url.searchParams.get("view") === "play") {
+        return playerJson({ success: true, kind: "mp4", url: "https://cdn.cloudfront.net/lecture.mp4" });
+      }
+      return playerJson({ success: true, items: [
+        { id: "35223", title: "Polynomials", kind: "video", duration: "720", drm: 1, file_url: "https://cdn.cloudfront.net/private.m3u8" },
+      ] });
+    },
+  });
+  try {
+    session.window.requestIdleCallback = (callback) => { callback(); return 1; };
+    session.window.document.querySelector("#ntwVideo").dispatchEvent(new session.window.Event("playing"));
+    const button = await waitFor(() => session.window.document.querySelector('#ntwUpNext [data-go="35223"]'));
+    const browserLocation = session.window.location;
+    let navigated = "";
+    const location = {
+      get origin() { return browserLocation.origin; },
+      get search() { return browserLocation.search; },
+      get href() { return navigated || browserLocation.href; },
+      set href(value) { navigated = String(value); },
+    };
+    Object.defineProperty(globalThis, "location", { value: location, configurable: true, writable: true });
+    button.click();
+    const target = new URL(navigated);
+    assert.equal(target.pathname, "/ntwatch");
+    assert.equal(target.searchParams.get("drm"), "1");
+    assert.equal(target.searchParams.get("content"), "35223");
   } finally { await session.close(); }
 });
 

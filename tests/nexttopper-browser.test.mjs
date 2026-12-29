@@ -235,3 +235,44 @@ test("course and folder deep links open Abhay Social Science lectures and notes"
     await session.close();
   }
 });
+
+test("folder cards carry DRM metadata into the player URL", async () => {
+  const fetchImpl = async (input) => {
+    const url = new URL(String(input), "https://nexttopper.test");
+    if (url.searchParams.get("view") === "batches") {
+      return jsonResponse({ success: true, items: [{ id: "264", title: "Abhay Class 10th", class: "Class 10" }] });
+    }
+    if (url.searchParams.get("view") === "details") {
+      return jsonResponse({ success: true, course: { id: "264", title: "Abhay Class 10th", description: "" } });
+    }
+    if (url.searchParams.get("view") === "content" && url.searchParams.get("folder") === "0") {
+      return jsonResponse({ success: true, total: 1, items: [
+        { id: "35222", title: "Real Numbers", kind: "video", file_url: "https://cdn.cloudfront.net/private.m3u8", drm: 1, locked: 0, purchased: 0 },
+      ] });
+    }
+    return jsonResponse({ success: false, error: `Unexpected request: ${url}` });
+  };
+  const session = await bootBrowser({
+    url: "https://nexttopper.test/nexttopper?course=264&folder=0",
+    fetchImpl,
+  });
+  try {
+    await waitFor(session.window, '[data-item="35222"]');
+    const browserLocation = session.window.location;
+    let navigated = "";
+    const location = {
+      get origin() { return browserLocation.origin; },
+      get search() { return browserLocation.search; },
+      get href() { return navigated || browserLocation.href; },
+      set href(value) { navigated = String(value); },
+    };
+    Object.defineProperty(globalThis, "location", { value: location, configurable: true, writable: true });
+    await click(session.window, '[data-item="35222"]');
+    const target = new URL(navigated);
+    assert.equal(target.pathname, "/ntwatch");
+    assert.equal(target.searchParams.get("drm"), "1");
+    assert.equal(target.searchParams.get("content"), "35222");
+  } finally {
+    await session.close();
+  }
+});

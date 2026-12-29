@@ -85,6 +85,16 @@ function ntBoolean(value) {
   return value === true || value === 1 || String(value || "").toLowerCase() === "true" || String(value || "") === "1" ? 1 : 0;
 }
 
+function ntAnyFlag(row, nested, ...names) {
+  for (const n of names) {
+    const camel = n.replace(/_([a-z])/g, (m, c) => c.toUpperCase());
+    for (const src of [row, nested]) {
+      if (src && typeof src === "object" && ntBoolean(src[n] ?? src[camel])) return true;
+    }
+  }
+  return false;
+}
+
 function ntBrowserItem(raw = {}) {
   const d = raw?.data && typeof raw.data === "object" ? raw.data : raw;
   const id = String(
@@ -139,6 +149,7 @@ function ntBrowserItem(raw = {}) {
     live: Number(ntField(raw, d, "live_status", "is_live", "isLive") || 0) || 0,
     locked: ntBoolean(ntField(raw, d, "is_locked", "isLocked", "locked")),
     purchased: ntBoolean(ntField(raw, d, "is_purchased", "isPurchased", "purchased")),
+    drm: ntBoolean(ntAnyFlag(raw, d, "drm", "drm_protected", "is_drm")),
     counts: counts
       ? { folders: countOf("folders", "folder"), videos: countOf("video", "videos"), pdfs: countOf("pdf", "pdfs"), tests: countOf("test", "tests") }
       : null,
@@ -812,6 +823,7 @@ async function openItem(item) {
     courseTitle: course.title || "",
     locked: item.locked ? "1" : "0",
     purchased: item.purchased ? "1" : "0",
+    drm: item.drm ? "1" : "0",
   });
   location.href = ntPlayerUrl(qs.toString(), "/ntwatch");
 }
