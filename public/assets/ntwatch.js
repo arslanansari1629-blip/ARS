@@ -271,7 +271,15 @@ async function ntBrowserResolvePlay() {
   )));
   const refusal = settled.map((entry) => entry.value).find((value) => resolverRefusalType(value));
   if (refusal) return refusal;
-  return settled.map((entry) => entry.value).find((value) => value?.success) || null;
+  const successful = settled
+    .map((entry, index) => ({ value: entry.value, index }))
+    .filter((entry) => entry.value?.success);
+  // A quality download is a fallback, not a reason to hide a canonical HLS
+  // (or DASH) answer from another resolver. Keep the original order within
+  // each kind so the direct resolver still wins its normal tie.
+  const rank = (value) => value?.kind === "hls" || value?.kind === "dash" ? 0 : value?.kind === "mp4" ? 1 : 2;
+  successful.sort((a, b) => rank(a.value) - rank(b.value) || a.index - b.index);
+  return successful[0]?.value || null;
 }
 
 let hlsLibraryPromise = null;

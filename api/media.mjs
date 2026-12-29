@@ -65,8 +65,60 @@ export function mediaContentType(target, upstreamType = "") {
     const path = new URL(target).pathname;
     if (/\/file_library\/videos\/download(?:\/|$)/i.test(path)
       && /^(?:application|binary)\/octet-stream/i.test(upstreamType)) return "video/mp4";
+    // Some Next Toppers CloudFront origins answer a TS request with a
+    // generic/text MIME when the response-content-type hint is used. The
+    // bytes are still MPEG-TS; do not hand that incorrect type to HLS.js.
+    if (/\.ts$/i.test(path) && /^(?:application\/octet-stream|text\/plain)(?:\s*;|$)/i.test(upstreamType)) {
+      return "video/mp2t";
+    }
   } catch { /* the caller has already validated the target URL */ }
   return upstreamType;
+}
+
+/**
+ * A few Next Toppers TS origins return 500 for the ordinary media request but
+ * answer the same public object when CloudFront's response-content-type hint
+ * is application/octet-stream. Retry only that narrow, non-authorization case.
+ * In particular, never turn a 401/403/422 lock or DRM refusal into a new
+ * request: those responses must remain authorization results.
+ */
+function mediaRetryTarget(target) {
+  try {
+    const url = new URL(target);
+    if (!/\.(?:ts|m4s)$/i.test(url.pathname)) return "";
+    if (url.searchParams.has("response-content-type")) return "";
+    url.searchParams.set("response-content-type", "application/octet-stream");
+    return url.toString();
+  } catch {
+    return "";
+  }
+}
+
+async function fetchMedia(target, headers) {
+  const request = (url) => fetch(url, {
+    headers,
+    redirect: "follow",
+    signal: AbortSignal.timeout(30000),
+  });
+  let upstream;
+  let retried = false;
+  try {
+    upstream = await request(target);
+  } catch (error) {
+    const retry = mediaRetryTarget(target);
+    if (!retry) throw error;
+    upstream = await request(retry);
+    retried = true;
+  }
+  if ((!upstream.ok && upstream.status !== 206 && upstream.status >= 500)) {
+    const retry = mediaRetryTarget(target);
+    if (retry) {
+      try { upstream.body?.cancel?.(); } catch { /* the failed body is disposable */ }
+      upstream = await request(retry);
+      retried = true;
+    }
+  }
+  return { upstream, retried };
 }
 
 export function mediaCacheControl(target, contentType = "") {
@@ -109,11 +161,7 @@ export default async function handler(req, res) {
     const headers = { "User-Agent": UA, Accept: "*/*" };
     if (req.headers.range) headers.Range = req.headers.range;
 
-    const upstream = await fetch(target, {
-      headers,
-      redirect: "follow",
-      signal: AbortSignal.timeout(30000),
-    });
+    const { upstream, retried } = await fetchMedia(target, headers);
 
     if (!upstream.ok && upstream.status !== 206) {
       res.statusCode = upstream.status === 404 ? 404 : 502;
@@ -124,7 +172,10 @@ export default async function handler(req, res) {
       );
     }
 
-    const type = mediaContentType(target, upstream.headers.get("content-type") || "application/octet-stream");
+    const upstreamType = upstream.headers.get("content-type") || "application/octet-stream";
+    const type = retried && /\.m4s$/i.test(new URL(target).pathname)
+      ? "video/mp4"
+      : mediaContentType(target, upstreamType);
     cors(res);
     res.statusCode = upstream.status;
     res.setHeader("Content-Type", type);

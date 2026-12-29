@@ -179,6 +179,37 @@ test("the supplied Maths CloudFront download keeps its exact MP4 relay contract"
   });
 });
 
+test("the alternate resolver uses explicit HLS before its quality download", async () => {
+  const download = "https://dylnd2lqy6eys.cloudfront.net/file_library/videos/download/4944172/1796476827_7870191364638426/179647652946641664920_240";
+  const hls = "https://dbil3go8szhu6.cloudfront.net/file_library/videos/channel_vod_non_drm_hls/4944172/179647652946641664920/179647652946641664920_1664920.m3u8";
+  await withFetch(async () => jsonResponse({ status: false, error: "resolver unavailable" }, 503), async () => {
+    const out = await ntStreamfilesPlay({
+      course: "264", content: "35222", vdc: "4944172_0_4146206549262601",
+      file: hls, download, locked: "0", purchased: "0",
+    });
+    assert.equal(out.success, true);
+    assert.equal(out.kind, "hls");
+    assert.equal(out.url, hls);
+    assert.equal(out.via, "explicit-file");
+    assert.notEqual(out.url, download);
+  });
+});
+
+test("a resolver DRM token is not overridden by an explicit HLS fallback", async () => {
+  const hls = "https://dbil3go8szhu6.cloudfront.net/file_library/videos/channel_vod_non_drm_hls/4944172/179647652946641664920/179647652946641664920_1664920.m3u8";
+  await withFetch(async () => jsonResponse({
+    data: { link: { file_url: "https://cdn.cloudfront.net/private.mpd", token: "license-token" } },
+  }), async () => {
+    const out = await ntStreamfilesPlay({
+      course: "264", content: "35222", vdc: "4944172_0_4146206549262601",
+      file: hls, locked: "0", purchased: "0",
+    });
+    assert.equal(out.success, false);
+    assert.equal(out.drm, true);
+    assert.notEqual(out.url, hls);
+  });
+});
+
 test("extensionless download URLs in file and resolver file_url use the MP4 relay", async () => {
   const download = "https://cdn.cloudfront.net/file_library/videos/download/123/abc_240?Signature=abc&Expires=123";
   let directBody = "";

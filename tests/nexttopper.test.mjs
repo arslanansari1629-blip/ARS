@@ -265,6 +265,34 @@ test("play view sorts hls / mp4 / youtube / vdc honestly", async () => {
   }
 });
 
+test("the exact lecture keeps explicit HLS ahead of a resolver MP4 and download", async () => {
+  const download = "https://dylnd2lqy6eys.cloudfront.net/file_library/videos/download/4944172/1796476827_7870191364638426/179647652946641664920_240";
+  const hls = "https://dbil3go8szhu6.cloudfront.net/file_library/videos/channel_vod_non_drm_hls/4944172/179647652946641664920/179647652946641664920_1664920.m3u8";
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    assert.match(String(url), /apps\.nexthope\.sbs\/nexttopper\/api\/vc\?4944172_0_4146206549262601$/);
+    return {
+      ok: true,
+      status: 200,
+      headers: { get: () => "application/json" },
+      text: async () => JSON.stringify({ data: { data: { link: { file_url: download, token: "" } } } }),
+    };
+  };
+  try {
+    const out = await call({
+      view: "play", course: "264", content: "35222", vdc: "4944172_0_4146206549262601",
+      file: hls, download, locked: "0", purchased: "0",
+    });
+    assert.equal(out.body.success, true);
+    assert.equal(out.body.kind, "hls");
+    assert.equal(out.body.url, hls);
+    assert.match(out.body.proxyUrl, /view=playlist/);
+    assert.notEqual(out.body.url, download);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
 test("playlist rewrite recurses playlists and relays binaries", () => {
   const out = rewriteNtPlaylist(
     '#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI="key.bin"\nseg1.ts\nvariant.m3u8\n',

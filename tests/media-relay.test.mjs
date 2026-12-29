@@ -66,6 +66,63 @@ test("the handler rejects a hostname suffix bypass before fetching", async () =>
   }
 });
 
+test("a failed Next Toppers TS request retries with a binary response hint", async () => {
+  const realFetch = globalThis.fetch;
+  const target = "https://dbil3go8szhu6.cloudfront.net/file_library/videos/channel_vod_non_drm_hls/4944172/179647652946641664920/index_1_62566.ts";
+  const calls = [];
+  globalThis.fetch = async (url) => {
+    calls.push(String(url));
+    if (calls.length === 1) {
+      return { ok: false, status: 500, headers: new Headers({ "content-type": "text/plain" }), body: null };
+    }
+    return {
+      ok: true,
+      status: 200,
+      url: String(url),
+      headers: new Headers({ "content-type": "application/octet-stream" }),
+      body: null,
+    };
+  };
+  const res = fakeResponse();
+  try {
+    await handler({
+      method: "GET",
+      url: `/api/media?url=${encodeURIComponent(target)}`,
+      headers: { host: "arsvibe.vercel.app" },
+    }, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0], target);
+    const retry = new URL(calls[1]);
+    assert.equal(retry.searchParams.get("response-content-type"), "application/octet-stream");
+    assert.equal(res.headers["content-type"], "video/mp2t");
+    assert.match(res.headers["cache-control"], /no-store/);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("the media relay does not retry an upstream authorization refusal", async () => {
+  const realFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    return { ok: false, status: 403, headers: new Headers({ "content-type": "text/plain" }), body: null };
+  };
+  const res = fakeResponse();
+  try {
+    await handler({
+      method: "GET",
+      url: `/api/media?url=${encodeURIComponent("https://cdn.cloudfront.net/private/segment.ts")}`,
+      headers: { host: "arsvibe.vercel.app" },
+    }, res);
+    assert.equal(calls, 1);
+    assert.equal(res.statusCode, 502);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
 test("the handler keeps signed regional-S3 video responses no-store and forwards Range", async () => {
   const realFetch = globalThis.fetch;
   const target = "https://bucket.s3.us-east-1.amazonaws.com/private/segment.mp4?Signature=abc";
