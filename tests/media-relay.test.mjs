@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import handler, { allowed, mediaCacheControl } from "../api/media.mjs";
+import handler, { allowed, mediaCacheControl, mediaContentType } from "../api/media.mjs";
 
 test("the media relay uses hostname suffixes, not substring matching", () => {
   assert.equal(allowed("https://bucket.s3.amazonaws.com/lecture/segment.ts"), true);
@@ -17,6 +17,13 @@ test("video and signed media are never publicly cached", () => {
   assert.equal(mediaCacheControl("https://cdn.cloudfront.net/lecture/file", "video/mp4"), "private, max-age=0, no-store");
   assert.equal(mediaCacheControl("https://cdn.cloudfront.net/notes/file.pdf?Signature=abc&Expires=123"), "private, max-age=0, no-store");
   assert.equal(mediaCacheControl("https://cdn.cloudfront.net/lecture/file", "application/octet-stream"), "private, max-age=0, no-store");
+});
+
+test("extensionless Next Toppers video downloads get an MP4 MIME type", () => {
+  const target = "https://dylnd2lqy6eys.cloudfront.net/file_library/videos/download/4944172/179647652946641664920_240";
+  assert.equal(mediaContentType(target, "application/octet-stream"), "video/mp4");
+  assert.equal(mediaContentType(target, "video/webm"), "video/webm");
+  assert.equal(mediaContentType("https://cdn.cloudfront.net/file_library/documents/file", "application/octet-stream"), "application/octet-stream");
 });
 
 test("ordinary documents retain the existing short-lived document cache", () => {

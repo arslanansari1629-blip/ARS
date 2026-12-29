@@ -57,6 +57,18 @@ const SIGNED_PARAM = /^(?:sig|signature|expires|exp|token|key|policy|x-amz-signa
 /** Signed playback and every video response stay out of shared/browser
  * caches. Only ordinary documents/images/fonts retain the old public cache;
  * unknown binary and extensionless responses are safer uncached too. */
+/** Extensionless Next Toppers quality downloads are MP4 even when CloudFront
+ *  labels the binary as a generic octet-stream. Give the native video player
+ *  the correct MIME type without changing ordinary document relays. */
+export function mediaContentType(target, upstreamType = "") {
+  try {
+    const path = new URL(target).pathname;
+    if (/\/file_library\/videos\/download(?:\/|$)/i.test(path)
+      && /^(?:application|binary)\/octet-stream/i.test(upstreamType)) return "video/mp4";
+  } catch { /* the caller has already validated the target URL */ }
+  return upstreamType;
+}
+
 export function mediaCacheControl(target, contentType = "") {
   let signed = false;
   let video = /video|mpegurl|dash\+xml/i.test(contentType);
@@ -112,7 +124,7 @@ export default async function handler(req, res) {
       );
     }
 
-    const type = upstream.headers.get("content-type") || "application/octet-stream";
+    const type = mediaContentType(target, upstream.headers.get("content-type") || "application/octet-stream");
     cors(res);
     res.statusCode = upstream.status;
     res.setHeader("Content-Type", type);

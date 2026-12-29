@@ -38,6 +38,13 @@ let recoveryCount = 0;
 let resolveGeneration = 0;
 let stallTimer = null;
 let recoveryTimer = null;
+// `paused` alone is not a reliable play/pause state: a rejected or pending
+// autoplay play() can leave it false before any frame has played. Track the
+// actual playing event so the next user gesture always gets a chance to play.
+let playbackStarted = false;
+let autoplayBlocked = false;
+let nativeFallback = "";
+let nativeFallbackTried = false;
 
 const fmt = (s) => {
   if (!isFinite(s) || s < 0) s = 0;
@@ -331,6 +338,10 @@ function ensureDash() {
 }
 
 function stopEngines() {
+  playbackStarted = false;
+  autoplayBlocked = false;
+  nativeFallback = "";
+  nativeFallbackTried = false;
   if (stallTimer) clearTimeout(stallTimer);
   stallTimer = null;
   if (recoveryTimer) clearTimeout(recoveryTimer);
@@ -348,16 +359,42 @@ function stopEngines() {
   dash = null;
 }
 
-function playVideo() {
+function playVideo(userInitiated = false) {
+  if (locked) {
+    note("Ye content upstream par locked hai (purchase required).");
+    return;
+  }
+  autoplayBlocked = false;
   try {
     const playing = v.play?.();
     if (playing && typeof playing.catch === "function") {
-      playing.catch(() => note("Play dabao — autoplay roka gaya hai."));
+      playing.catch((error) => {
+        if (error?.name === "AbortError") return;
+        if (error?.name === "NotAllowedError") {
+          autoplayBlocked = true;
+          note(userInitiated
+            ? "Play dabao — browser ne autoplay rok diya."
+            : "Play dabao — autoplay roka gaya hai.");
+          return;
+        }
+        autoplayBlocked = false;
+        const reason = error?.name === "NotSupportedError"
+          ? "video format/source available nahi"
+          : "media load nahi hua";
+        note(`Video play nahi hua (${reason}) — ↻ se try karo.`);
+      });
     }
-  } catch { /* the native controls remain available */ }
+  } catch {
+    autoplayBlocked = false;
+    note("Video play nahi hua — ↻ se try karo.");
+  }
 }
 
-function attachNative(src, label) {
+function attachNative(src, label, fallbackSrc = "") {
+  nativeFallback = fallbackSrc && fallbackSrc !== src ? fallbackSrc : "";
+  nativeFallbackTried = false;
+  playbackStarted = false;
+  autoplayBlocked = false;
   shell.classList.add("has-source");
   v.hidden = false;
   $("#ntwFrame").hidden = true;
@@ -660,7 +697,12 @@ async function resolve(warmHls = null, warmDash = null) {
       attachNative(src, "HLS");
     }
   } else {
-    attachNative(src, d.kind === "mp4" ? "MP4" : "Video");
+    // A resolved, unlocked MP4 may be reachable directly even when the
+    // server-side relay cannot fetch it. Keep the relay as the first choice,
+    // but never turn a resolver refusal/DRM response into a bypass: this
+    // fallback exists only after a successful MP4 plan above.
+    const fallback = d.kind === "mp4" && d.proxyUrl && d.url !== d.proxyUrl ? d.url : "";
+    attachNative(src, d.kind === "mp4" ? "MP4" : "Video", fallback);
   }
   spin(false);
 }
@@ -720,14 +762,20 @@ const togglePlay = () => {
     note("Ye content upstream par locked hai (purchase required).");
     return;
   }
-  if (!v.paused) {
+  // A pending/rejected autoplay request can leave paused=false without a
+  // playing event. Only pause when playback actually started; otherwise the
+  // next click must retry play instead of accidentally pausing the request.
+  if (playbackStarted && !v.paused && !autoplayBlocked) {
     v.pause();
     return;
   }
-  try {
-    const playing = v.play?.();
-    if (playing && typeof playing.catch === "function") playing.catch(() => note("Play dabao — autoplay roka gaya hai."));
-  } catch { /* native controls remain available */ }
+  autoplayBlocked = false;
+  if (v.error) {
+    note("Video source reload kar rahe hain…");
+    void resolve();
+    return;
+  }
+  playVideo(true);
 };
 $("#ntwPlay").addEventListener("click", togglePlay);
 $("#ntwBigPlay").addEventListener("click", togglePlay);
@@ -766,14 +814,32 @@ v.addEventListener("play", () => {
   $("#ntwBigPlay").setAttribute("aria-label", "Pause lecture");
 });
 v.addEventListener("pause", () => {
+  playbackStarted = false;
   shell.classList.remove("playing");
   setPlayerIcon("#ntwPlay", "play");
   setPlayerIcon("#ntwBigPlay", "play");
   $("#ntwPlay").setAttribute("aria-label", "Play");
   $("#ntwBigPlay").setAttribute("aria-label", "Play lecture");
 });
+v.addEventListener("error", () => {
+  playbackStarted = false;
+  spin(false);
+  if (locked || v.error?.code === 1) return;
+  if (nativeFallback && !nativeFallbackTried) {
+    const fallback = nativeFallback;
+    nativeFallback = "";
+    nativeFallbackTried = true;
+    note("Media relay ruk gaya — direct MP4 source try kar rahe hain…");
+    v.src = fallback;
+    try { v.load(); } catch { /* jsdom and older browsers */ }
+    playVideo();
+    return;
+  }
+  note("Video load nahi hua — ↻ se fresh try karo.");
+});
 v.addEventListener("waiting", () => { spin(true); armStallWatchdog(); });
 v.addEventListener("playing", () => {
+  playbackStarted = true;
   if (stallTimer) clearTimeout(stallTimer);
   stallTimer = null;
   recoveryCount = 0;
@@ -810,6 +876,7 @@ v.addEventListener("loadedmetadata", () => {
   paintAudio();
 });
 v.addEventListener("ended", () => {
+  playbackStarted = false;
   if (contentId) localStorage.removeItem(POS_KEY(contentId));
   const i = siblings.findIndex((s) => s.id === contentId);
   if (i >= 0 && siblings[i + 1]) {

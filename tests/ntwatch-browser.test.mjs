@@ -339,6 +339,58 @@ test("the premium seek slider exposes progress and keyboard seeking", async () =
   } finally { await session.close(); }
 });
 
+test("a blocked autoplay attempt does not turn the Play button into Pause", async () => {
+  const session = await boot("https://arsvibe.vercel.app/ntwatch?course=264&content=35222&locked=0&purchased=0", {
+    fetchImpl: async () => playerJson({ success: true, kind: "mp4", url: "https://cdn.cloudfront.net/lecture.mp4" }),
+  });
+  try {
+    const video = session.window.document.querySelector("#ntwVideo");
+    await waitFor(() => video.getAttribute("src"));
+    let paused = false;
+    let plays = 0;
+    Object.defineProperty(video, "paused", { configurable: true, get: () => paused });
+    video.play = () => {
+      plays += 1;
+      paused = false;
+      return Promise.reject(new session.window.DOMException("blocked", "NotAllowedError"));
+    };
+    video.pause = () => { paused = true; };
+    session.window.document.querySelector("#ntwPlay").click();
+    await waitFor(() => plays === 1);
+    assert.equal(plays, 1, "the next user gesture must retry play");
+    assert.match(session.window.document.querySelector("#ntwNote").textContent, /autoplay|Play dabao/i);
+  } finally { await session.close(); }
+});
+
+test("media play failures are not mislabeled as autoplay blocks", async () => {
+  const session = await boot("https://arsvibe.vercel.app/ntwatch?course=264&content=35222&locked=0&purchased=0", {
+    fetchImpl: async () => playerJson({ success: true, kind: "mp4", url: "https://cdn.cloudfront.net/lecture.mp4" }),
+  });
+  try {
+    const video = session.window.document.querySelector("#ntwVideo");
+    await waitFor(() => video.getAttribute("src"));
+    Object.defineProperty(video, "paused", { configurable: true, get: () => false });
+    video.play = () => Promise.reject(new session.window.DOMException("bad source", "NotSupportedError"));
+    session.window.document.querySelector("#ntwPlay").click();
+    await waitFor(() => /video format\/source/.test(session.window.document.querySelector("#ntwNote").textContent));
+    assert.doesNotMatch(session.window.document.querySelector("#ntwNote").textContent, /autoplay roka gaya/i);
+  } finally { await session.close(); }
+});
+
+test("an unlocked MP4 uses its direct source when the media relay errors", async () => {
+  const direct = "https://dylnd2lqy6eys.cloudfront.net/file_library/videos/download/4944172/1796476827_7870191364638426/179647652946641664920_240";
+  const session = await boot(`https://arsvibe.vercel.app/ntwatch?course=264&content=35222&download=${encodeURIComponent(direct)}&locked=0&purchased=0`, {
+    fetchImpl: async () => playerJson({ success: true, kind: "mp4", url: direct, proxyUrl: `/api/media?url=${encodeURIComponent(direct)}` }),
+  });
+  try {
+    const video = session.window.document.querySelector("#ntwVideo");
+    await waitFor(() => video.getAttribute("src")?.includes("/api/media"));
+    video.dispatchEvent(new session.window.Event("error"));
+    await waitFor(() => video.getAttribute("src") === direct);
+    assert.match(session.window.document.querySelector("#ntwNote").textContent, /direct MP4/i);
+  } finally { await session.close(); }
+});
+
 test("the dedicated player keeps global chrome out and exposes a local navigation menu", async () => {
   assert.doesNotMatch(HTML, /\/assets\/(?:shell\.mjs|ui\.js|brain-widget\.js)/);
   const session = await boot("https://arsvibe.vercel.app/ntwatch?course=264&content=35222&locked=1&purchased=0", {
