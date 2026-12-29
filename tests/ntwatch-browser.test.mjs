@@ -391,6 +391,39 @@ test("an unlocked MP4 uses its direct source when the media relay errors", async
   } finally { await session.close(); }
 });
 
+test("a challenged VDC download plan yields to the canonical browser HLS", async () => {
+  const download = "https://dylnd2lqy6eys.cloudfront.net/file_library/videos/download/4944172/1796476827_7870191364638426/179647652946641664920_240";
+  const hls = "https://dbil3go8szhu6.cloudfront.net/file_library/videos/channel_vod_non_drm_hls/4944172/179647652946641664920/179647652946641664920_1664920.m3u8";
+  FakeHls.instance = null;
+  const session = await boot(`https://arsvibe.vercel.app/ntwatch?course=264&content=35222&vdc=4944172_0_4146206549262601&download=${encodeURIComponent(download)}&locked=0&purchased=0`, {
+    Hls: FakeHls,
+    fetchImpl: async (input) => {
+      const url = new URL(String(input));
+      let payload;
+      let ok = true;
+      let status = 200;
+      if (url.pathname === "/api/nexttopper") {
+        payload = { success: true, kind: "mp4", url: download, proxyUrl: `/api/media?url=${encodeURIComponent(download)}`, via: "streamfiles-download", needsDirect: true };
+      } else if (url.pathname.endsWith("/nexttopper/api/vc")) {
+        payload = { data: { data: { link: { file_url: hls, token: "" } } } };
+      } else {
+        ok = false;
+        status = 403;
+        payload = { error: "challenged" };
+      }
+      return { ok, status, text: async () => JSON.stringify(payload), json: async () => payload };
+    },
+  });
+  try {
+    await waitFor(() => FakeHls.instance?.source);
+    const source = new URL(FakeHls.instance.source);
+    assert.equal(source.origin, "https://arsvibe.arsvibepw.workers.dev");
+    assert.equal(source.pathname, "/api/nexttopper");
+    assert.equal(source.searchParams.get("u"), hls);
+    assert.notEqual(source.searchParams.get("u"), download);
+  } finally { await session.close(); }
+});
+
 test("the dedicated player keeps global chrome out and exposes a local navigation menu", async () => {
   assert.doesNotMatch(HTML, /\/assets\/(?:shell\.mjs|ui\.js|brain-widget\.js)/);
   const session = await boot("https://arsvibe.vercel.app/ntwatch?course=264&content=35222&locked=1&purchased=0", {

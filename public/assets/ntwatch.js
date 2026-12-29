@@ -497,8 +497,11 @@ async function resolve(warmHls = null, warmDash = null) {
 
   if (generation !== resolveGeneration) return;
   if (showResolverRefusal(d)) return;
-  if (!d?.success && (d?.needsDirect || !d)) {
+  if (d?.needsDirect || !d) {
     note("Seedha upstream se stream maang rahe hain…");
+    // A successful download plan can still be only a fallback when the VDC
+    // resolver was challenged. Let the browser try the canonical /vc or
+    // content-details response before accepting that fallback.
     d = (await ntBrowserResolvePlay()) || d;
   }
   if (generation !== resolveGeneration) return;

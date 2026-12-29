@@ -172,6 +172,7 @@ test("the supplied Maths CloudFront download keeps its exact MP4 relay contract"
     assert.equal(out.url, download);
     assert.equal(out.via, "streamfiles-download");
     assert.equal(out.source, "streamfiles");
+    assert.equal(out.needsDirect, true, "a challenged VDC resolver must not hide the canonical HLS from the browser");
     const relay = new URL(out.proxyUrl, "https://arsvibe.vercel.app");
     assert.equal(relay.pathname, "/api/media");
     assert.equal(relay.searchParams.get("url"), download);
