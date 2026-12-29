@@ -160,6 +160,24 @@ test("an extensionless quality download uses the MP4 media relay", async () => {
   });
 });
 
+test("the supplied Maths CloudFront download keeps its exact MP4 relay contract", async () => {
+  const download = "https://dylnd2lqy6eys.cloudfront.net/file_library/videos/download/4944172/1796476827_7870191364638426/179647652946641664920_240";
+  await withFetch(async () => jsonResponse({ status: false, error: "resolver unavailable" }, 503), async () => {
+    const out = await ntStreamfilesPlay({
+      course: "264", content: "35222", vdc: "4944172_0_4146206549262601",
+      locked: "0", purchased: "0", download,
+    });
+    assert.equal(out.success, true);
+    assert.equal(out.kind, "mp4");
+    assert.equal(out.url, download);
+    assert.equal(out.via, "streamfiles-download");
+    assert.equal(out.source, "streamfiles");
+    const relay = new URL(out.proxyUrl, "https://arsvibe.vercel.app");
+    assert.equal(relay.pathname, "/api/media");
+    assert.equal(relay.searchParams.get("url"), download);
+  });
+});
+
 test("extensionless download URLs in file and resolver file_url use the MP4 relay", async () => {
   const download = "https://cdn.cloudfront.net/file_library/videos/download/123/abc_240?Signature=abc&Expires=123";
   let directBody = "";

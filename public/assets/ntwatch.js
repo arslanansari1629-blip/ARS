@@ -19,6 +19,13 @@ const folderId = q.get("folder") || "0";
 const title = q.get("title") || "Lecture";
 const queryFlag = (value) => value === 1 || value === true || value === "1" || String(value || "").toLowerCase() === "true";
 const locked = queryFlag(q.get("locked")) && !queryFlag(q.get("purchased"));
+const resolverRefusalType = (data) => {
+  if (queryFlag(data?.drm ?? data?.drm_protected ?? data?.is_drm)) return "drm";
+  const lockValue = data?.is_locked ?? data?.isLocked ?? data?.locked;
+  const purchaseValue = data?.is_purchased ?? data?.isPurchased ?? data?.purchased;
+  if (queryFlag(lockValue) && !queryFlag(purchaseValue)) return "locked";
+  return "";
+};
 const POS_KEY = (id) => `arsvibe.nt.pos.${id}`;
 
 const v = $("#ntwVideo");
@@ -39,25 +46,56 @@ const fmt = (s) => {
 };
 const note = (t) => ($("#ntwNote").textContent = t);
 const spin = (on) => ($("#ntwSpin").style.display = on ? "block" : "none");
+// Icons are local SVG symbols, never upstream markup. Keeping them in one
+// helper also makes play/pause and mute state changes consistent.
+const playerIcon = (name) => `<svg class="ntw-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#ntw-i-${name}"/></svg>`;
+const setPlayerIcon = (selector, name) => {
+  const element = $(selector);
+  if (element) element.innerHTML = playerIcon(name);
+};
+const setStageMessage = (heading, detail) => {
+  const stage = $("#ntwStageMessage");
+  if (!stage) return;
+  const title = stage.querySelector("strong");
+  const subtitle = stage.querySelector("span:last-child");
+  if (title) title.textContent = heading;
+  if (subtitle) subtitle.textContent = detail;
+};
 
 $("#ntwTitle").textContent = title;
 $("#ntwStageTitle").textContent = title;
 document.title = `${title} — Next Toppers · ArsVibe`;
 $("#ntwMeta").textContent = q.get("courseTitle") || "Next Toppers";
+if ($("#ntwCourseLabel")) $("#ntwCourseLabel").textContent = q.get("courseTitle") || "Next Toppers";
 const playerPageUrl = new URL(ntPlayerUrl(location.search));
 const playerUrlElement = $("#ntwPlayerUrl");
 if (playerUrlElement) playerUrlElement.textContent = playerPageUrl.toString();
 $("#ntwBack").addEventListener("click", () => {
   location.href = courseId ? `/nexttopper?course=${encodeURIComponent(courseId)}` : "/nexttopper";
 });
+// This dedicated player intentionally does not mount the site's sidebar or
+// command widgets. A small local menu keeps the same navigation on phones.
+const navToggle = $("#navToggle");
+const navLinks = $("#navLinks");
+navToggle?.addEventListener("click", () => {
+  const open = navLinks?.classList.toggle("ntw-nav-open") || false;
+  navToggle.setAttribute("aria-expanded", String(open));
+  navToggle.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+});
+navLinks?.querySelectorAll("a").forEach((link) => link.addEventListener("click", () => {
+  navLinks.classList.remove("ntw-nav-open");
+  navToggle?.setAttribute("aria-expanded", "false");
+}));
 
 /* ---------- audio surface ---------- */
 function paintAudio() {
   const badge = $("#ntwAudioBadge");
   const muted = v.muted || v.volume === 0;
-  badge.textContent = muted ? "🔇 Muted" : "🔊 Audio";
+  badge.textContent = muted ? "Muted" : "Audio on";
   badge.classList.toggle("muted", muted);
-  $("#ntwMute").textContent = muted ? "🔇" : "🔊";
+  setPlayerIcon("#ntwMute", muted ? "muted" : "volume");
+  $("#ntwMute").setAttribute("aria-label", muted ? "Unmute" : "Mute");
+  if (!muted && $("#ntwVol")) $("#ntwVol").value = String(v.volume);
 }
 function audioReport() {
   // Muxed streams expose the codec on the level; decoded-byte
@@ -120,9 +158,9 @@ function ntBrowserDeepLink(node, depth = 0) {
   const withMeta = (hit) => hit ? {
     ...hit,
     token: hit.token || token,
-    locked: Boolean(hit.locked || locked),
-    purchased: Boolean(hit.purchased || purchased),
-    drm: Boolean(hit.drm || drm),
+    locked: queryFlag(hit.is_locked ?? hit.isLocked ?? hit.locked) || locked,
+    purchased: queryFlag(hit.is_purchased ?? hit.isPurchased ?? hit.purchased) || purchased,
+    drm: queryFlag(hit.drm ?? hit.drm_protected ?? hit.is_drm) || drm,
   } : null;
   for (const key of ["file_url", "url", "m3u8_url", "stream_url", "link"]) {
     const hit = ntBrowserDeepLink(node[key], depth + 1);
@@ -151,10 +189,13 @@ async function ntBrowserResolvePlay() {
     const url = link?.url || "";
     const download = link?.download === true || ntIsDownloadUrl(url);
     if (!url) return null;
-    if (link.locked && !link.purchased) {
+    const linkLocked = queryFlag(link?.is_locked ?? link?.isLocked ?? link?.locked);
+    const linkPurchased = queryFlag(link?.is_purchased ?? link?.isPurchased ?? link?.purchased);
+    if (linkLocked && !linkPurchased) {
       return { success: false, locked: true, error: "Ye content upstream par locked hai (purchase required)." };
     }
-    if (link.drm || link.token) {
+    const linkDrm = queryFlag(link?.drm ?? link?.drm_protected ?? link?.is_drm);
+    if (linkDrm || String(link?.token || "").trim()) {
       return { success: false, drm: true, error: "This lecture is Widevine-DRM upstream; DRM playback is not wired yet." };
     }
     const isHls = /\.m3u8($|\?)/i.test(url);
@@ -221,7 +262,7 @@ async function ntBrowserResolvePlay() {
     (value) => ({ status: "fulfilled", value }),
     (reason) => ({ status: "rejected", reason })
   )));
-  const refusal = settled.map((entry) => entry.value).find((value) => value?.locked || value?.drm);
+  const refusal = settled.map((entry) => entry.value).find((value) => resolverRefusalType(value));
   if (refusal) return refusal;
   return settled.map((entry) => entry.value).find((value) => value?.success) || null;
 }
@@ -317,6 +358,7 @@ function playVideo() {
 }
 
 function attachNative(src, label) {
+  shell.classList.add("has-source");
   v.hidden = false;
   $("#ntwFrame").hidden = true;
   v.src = src;
@@ -362,12 +404,30 @@ function createDashPlayer(dashjs, origin) {
   }
 }
 
+function showResolverRefusal(data) {
+  const type = resolverRefusalType(data);
+  if (!type) return false;
+  spin(false);
+  if (type === "drm") {
+    setStageMessage("DRM playback unavailable", "This lecture uses an upstream license that this player cannot open.");
+    note("Ye lecture Widevine-DRM upstream par hai; isme playback available nahi hai.");
+  } else {
+    shell.classList.add("is-locked");
+    setStageMessage("Purchase required", "This lecture is locked upstream. Your purchase keeps it protected.");
+    note("Ye content upstream par locked hai (purchase required).");
+  }
+  return true;
+}
+
 async function resolve(warmHls = null, warmDash = null) {
   const generation = ++resolveGeneration;
   stopEngines();
+  shell.classList.remove("is-locked");
   spin(true);
   if (locked) {
+    shell.classList.add("is-locked");
     spin(false);
+    setStageMessage("Purchase required", "This lecture is locked upstream. Your purchase keeps it protected.");
     note("Ye content upstream par locked hai (purchase required).");
     return;
   }
@@ -399,21 +459,13 @@ async function resolve(warmHls = null, warmDash = null) {
   }
 
   if (generation !== resolveGeneration) return;
-  if (d?.locked || d?.drm) {
-    spin(false);
-    note(d.drm ? "Ye lecture Widevine-DRM upstream par hai; isme playback available nahi hai." : "Ye content upstream par locked hai (purchase required).");
-    return;
-  }
+  if (showResolverRefusal(d)) return;
   if (!d?.success && (d?.needsDirect || !d)) {
     note("Seedha upstream se stream maang rahe hain…");
     d = (await ntBrowserResolvePlay()) || d;
   }
   if (generation !== resolveGeneration) return;
-  if (d?.locked || d?.drm) {
-    spin(false);
-    note(d.drm ? "Ye lecture Widevine-DRM upstream par hai; isme playback available nahi hai." : "Ye content upstream par locked hai (purchase required).");
-    return;
-  }
+  if (showResolverRefusal(d)) return;
   if (!d?.success) {
     spin(false);
     note(`Yeh lecture abhi play nahi ho raha: ${d?.error || "stream nahi mila"} — ↻ se try karo.`);
@@ -431,6 +483,7 @@ async function resolve(warmHls = null, warmDash = null) {
   }
   if (d.kind === "youtube") {
     const m = d.url.match(/(?:v=|youtu\.be\/)([\w-]{6,})/);
+    shell.classList.add("has-source");
     v.hidden = true;
     const f = $("#ntwFrame");
     f.src = m ? `https://www.youtube-nocookie.com/embed/${m[1]}?autoplay=1` : d.url;
@@ -506,8 +559,8 @@ async function resolve(warmHls = null, warmDash = null) {
     const Hls = await (warmHls || hlsLibrary);
     if (generation !== resolveGeneration) return;
     if (Hls && Hls.isSupported()) {
-      let onPhone = false;
-      try { onPhone = document.documentElement.dataset.device === "phone"; } catch { /* desktop default */ }
+      let onPhone = window.innerWidth < 640;
+      try { onPhone = onPhone || document.documentElement.dataset.device === "phone"; } catch { /* desktop default */ }
       hls = new Hls({
         // A real read-ahead buffer absorbs short network wobbles. The first
         // fragment still starts at the lowest rendition; ABR climbs afterward.
@@ -622,50 +675,60 @@ function buildQuality(levels) {
     b.textContent = `${l.height}p · ${Math.round((l.bitrate || 0) / 1000)} kbps`;
     menu.appendChild(b);
   });
-  menu.querySelectorAll("[data-quality]").forEach((b) =>
-    b.addEventListener("click", () => {
+  menu.querySelectorAll("[data-quality]").forEach((b) => {
+    b.onclick = () => {
       const i = Number(b.dataset.quality);
       if (hls) hls.nextLevel = i;
       menu.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
       $("#ntwQualityBtn").textContent = i < 0 ? "Auto" : `${levels[i]?.height || ""}p`;
       toggleMenu(menu, false);
-    })
-  );
+    };
+  });
 }
 
 function buildAudio() {
   const menu = $("#ntwAudioMenu");
   const tracks = hls?.audioTracks || [];
-  menu.querySelectorAll("[data-audio]:not([data-audio='-1'])").forEach((b) => b.remove());
+  // Rebuilding a menu must not accumulate handlers or a second “muxed” row.
+  menu.querySelectorAll("[data-audio]:not([data-audio='-1']), .ntw-audio-generated").forEach((b) => b.remove());
+  const defaultButton = menu.querySelector("[data-audio='-1']");
+  if (defaultButton) {
+    defaultButton.textContent = tracks.length ? "Default (muxed)" : "Muxed audio (video ke saath)";
+    defaultButton.classList.toggle("on", !tracks.length || hls?.audioTrack === -1);
+  }
   tracks.forEach((t, i) => {
     const b = document.createElement("button");
     b.type = "button";
     b.dataset.audio = String(i);
     b.textContent = t.name || t.lang || `Audio ${i + 1}`;
-    if (i === hls.audioTrack) b.classList.add("on");
+    if (i === hls?.audioTrack) b.classList.add("on");
     menu.appendChild(b);
   });
-  // No split renditions upstream (muxed audio): say so honestly
-  // instead of showing an empty menu that looks broken.
-  if (!tracks.length) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.textContent = "Muxed audio (video ke saath)";
-    b.classList.add("on");
-    menu.appendChild(b);
-  }
-  menu.querySelectorAll("[data-audio]").forEach((b) =>
-    b.addEventListener("click", () => {
+  menu.querySelectorAll("[data-audio]").forEach((b) => {
+    b.onclick = () => {
       const i = Number(b.dataset.audio);
       if (hls && i >= 0) hls.audioTrack = i;
       menu.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
       toggleMenu(menu, false);
-    })
-  );
+    };
+  });
 }
 
 /* ---------- controls ---------- */
-const togglePlay = () => (v.paused ? v.play().catch(() => {}) : v.pause());
+const togglePlay = () => {
+  if (locked) {
+    note("Ye content upstream par locked hai (purchase required).");
+    return;
+  }
+  if (!v.paused) {
+    v.pause();
+    return;
+  }
+  try {
+    const playing = v.play?.();
+    if (playing && typeof playing.catch === "function") playing.catch(() => note("Play dabao — autoplay roka gaya hai."));
+  } catch { /* native controls remain available */ }
+};
 $("#ntwPlay").addEventListener("click", togglePlay);
 $("#ntwBigPlay").addEventListener("click", togglePlay);
 v.addEventListener("click", togglePlay);
@@ -695,8 +758,20 @@ shell.addEventListener("touchend", (e) => {
   lastTap = now;
 });
 
-v.addEventListener("play", () => { shell.classList.add("playing"); $("#ntwPlay").textContent = "⏸"; $("#ntwBigPlay").firstElementChild.textContent = "⏸"; });
-v.addEventListener("pause", () => { shell.classList.remove("playing"); $("#ntwPlay").textContent = "▶"; $("#ntwBigPlay").firstElementChild.textContent = "▶"; });
+v.addEventListener("play", () => {
+  shell.classList.add("playing");
+  setPlayerIcon("#ntwPlay", "pause");
+  setPlayerIcon("#ntwBigPlay", "pause");
+  $("#ntwPlay").setAttribute("aria-label", "Pause");
+  $("#ntwBigPlay").setAttribute("aria-label", "Pause lecture");
+});
+v.addEventListener("pause", () => {
+  shell.classList.remove("playing");
+  setPlayerIcon("#ntwPlay", "play");
+  setPlayerIcon("#ntwBigPlay", "play");
+  $("#ntwPlay").setAttribute("aria-label", "Play");
+  $("#ntwBigPlay").setAttribute("aria-label", "Play lecture");
+});
 v.addEventListener("waiting", () => { spin(true); armStallWatchdog(); });
 v.addEventListener("playing", () => {
   if (stallTimer) clearTimeout(stallTimer);
@@ -709,10 +784,17 @@ v.addEventListener("volumechange", paintAudio);
 $("#ntwMute").addEventListener("click", () => { v.muted = !v.muted; paintAudio(); });
 $("#ntwVol").addEventListener("input", (e) => { v.volume = Number(e.target.value); v.muted = v.volume === 0; paintAudio(); });
 
+const updateProgress = () => {
+  const duration = Number.isFinite(v.duration) ? v.duration : 0;
+  const percent = duration ? Math.max(0, Math.min(100, (v.currentTime / duration) * 100)) : 0;
+  $("#ntwPlayed").style.width = `${percent}%`;
+  $("#ntwProgress").style.setProperty("--ntw-progress", `${percent}%`);
+  $("#ntwProgress").setAttribute("aria-valuenow", String(Math.round(percent)));
+  $("#ntwProgress").setAttribute("aria-valuetext", `${fmt(v.currentTime)} of ${fmt(duration)}`);
+  $("#ntwTime").textContent = `${fmt(v.currentTime)} / ${fmt(duration)}`;
+};
 v.addEventListener("timeupdate", () => {
-  const d = v.duration || 0;
-  $("#ntwPlayed").style.width = d ? `${(v.currentTime / d) * 100}%` : "0";
-  $("#ntwTime").textContent = `${fmt(v.currentTime)} / ${fmt(d)}`;
+  updateProgress();
   if (v.currentTime > 5 && !v.ended && contentId) localStorage.setItem(POS_KEY(contentId), String(Math.floor(v.currentTime)));
 });
 v.addEventListener("progress", () => {
@@ -724,6 +806,7 @@ v.addEventListener("progress", () => {
 v.addEventListener("loadedmetadata", () => {
   const at = Number(localStorage.getItem(POS_KEY(contentId)) || 0);
   if (at > 5 && v.duration && at < v.duration - 10) v.currentTime = at;
+  updateProgress();
   paintAudio();
 });
 v.addEventListener("ended", () => {
@@ -736,11 +819,43 @@ v.addEventListener("ended", () => {
 });
 $("#ntwProgress").addEventListener("click", (e) => {
   const r = e.currentTarget.getBoundingClientRect();
-  if (v.duration) v.currentTime = ((e.clientX - r.left) / r.width) * v.duration;
+  if (v.duration && r.width) v.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * v.duration;
+});
+$("#ntwProgress").addEventListener("keydown", (e) => {
+  if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+    e.preventDefault();
+    e.stopPropagation();
+    seekBy(e.key === "ArrowLeft" ? -5 : 5);
+  } else if (e.key === "Home" && Number.isFinite(v.duration)) {
+    e.preventDefault();
+    e.stopPropagation();
+    v.currentTime = 0;
+  } else if (e.key === "End" && Number.isFinite(v.duration)) {
+    e.preventDefault();
+    e.stopPropagation();
+    v.currentTime = Math.max(0, v.duration - 1);
+  }
 });
 
+const menuIds = ["#ntwSpeedMenu", "#ntwQualityMenu", "#ntwAudioMenu"];
+const menuButtons = { ntwSpeedMenu: "#ntwSpeedBtn", ntwQualityMenu: "#ntwQualityBtn", ntwAudioMenu: "#ntwAudioBtn" };
 const toggleMenu = (menu, showIt) => {
-  for (const m of ["#ntwSpeedMenu", "#ntwQualityMenu", "#ntwAudioMenu"]) $(m).hidden = m !== `#${menu.id}` ? true : showIt === undefined ? !menu.hidden : !showIt;
+  const open = showIt === undefined ? menu.hidden : !showIt;
+  for (const selector of menuIds) {
+    const item = $(selector);
+    const isOpen = item === menu && open;
+    item.hidden = !isOpen;
+    const button = $(menuButtons[item.id]);
+    if (button) button.setAttribute("aria-expanded", String(isOpen));
+  }
+};
+const closeMenus = () => {
+  for (const selector of menuIds) {
+    const item = $(selector);
+    item.hidden = true;
+    const button = $(menuButtons[item.id]);
+    if (button) button.setAttribute("aria-expanded", "false");
+  }
 };
 $("#ntwSpeedBtn").addEventListener("click", () => toggleMenu($("#ntwSpeedMenu")));
 $("#ntwQualityBtn").addEventListener("click", () => toggleMenu($("#ntwQualityMenu")));
@@ -754,7 +869,7 @@ $("#ntwSpeedMenu").querySelectorAll("[data-speed]").forEach((b) =>
   })
 );
 document.addEventListener("click", (e) => {
-  if (!e.target.closest(".ntw-menuwrap")) for (const m of ["#ntwSpeedMenu", "#ntwQualityMenu", "#ntwAudioMenu"]) $(m).hidden = true;
+  if (!e.target.closest(".ntw-menuwrap")) closeMenus();
 });
 
 $("#ntwStatsBtn").addEventListener("click", () => { $("#ntwStats").hidden = !$("#ntwStats").hidden; });
@@ -795,7 +910,7 @@ function goTo(item) {
     course: courseId, content: item.id, vdc: item.vdcId || "", file: item.fileUrl || "",
     download: item.downloadUrl || "",
     title: item.title, folder: folderId, courseTitle: q.get("courseTitle") || "",
-    locked: item.locked ? "1" : "0", purchased: item.purchased ? "1" : "0",
+    locked: queryFlag(item.locked) ? "1" : "0", purchased: queryFlag(item.purchased) ? "1" : "0",
   });
   location.href = ntPlayerUrl(qs.toString());
 }
@@ -809,6 +924,10 @@ $("#ntwNext").addEventListener("click", () => {
 });
 
 document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    closeMenus();
+    return;
+  }
   if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "")) return;
   const k = e.key.toLowerCase();
   if (k === " " || k === "k") { e.preventDefault(); togglePlay(); }
@@ -821,25 +940,173 @@ document.addEventListener("keydown", (e) => {
 
 /* ---------- up next ---------- */
 let upNextScheduled = false;
+let upNextRequest = 0;
+
+function siblingField(raw, ...keys) {
+  for (const key of keys) {
+    const value = raw?.[key];
+    if (value !== undefined && value !== null && String(value).trim() !== "") return value;
+  }
+  return "";
+}
+
+/** Only HTTPS images (or same-origin HTTP in local preview) are safe to put
+ *  in the sidebar. Upstream titles are always assigned with textContent. */
+function siblingThumbnail(raw) {
+  try {
+    const url = new URL(String(raw || ""), location.href);
+    if (url.protocol === "https:" || (url.protocol === "http:" && url.origin === location.origin)) return url.toString();
+  } catch { /* a missing/broken thumbnail is not a playback error */ }
+  return "";
+}
+
+function normalizeSibling(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const id = String(siblingField(raw, "id", "content_id", "contentId", "entity_id", "item_id") || "").trim();
+  if (!id) return null;
+  const rawKind = String(siblingField(raw, "kind", "type", "item_type", "content_type") || "").toLowerCase();
+  if (rawKind && rawKind !== "video" && rawKind !== "lecture") return null;
+  if (!rawKind && !siblingField(raw, "file_url", "fileUrl", "download_url", "downloadUrl", "vdc_id", "vdcId")) return null;
+  const isLocked = queryFlag(siblingField(raw, "is_locked", "isLocked", "locked"));
+  const isPurchased = queryFlag(siblingField(raw, "is_purchased", "isPurchased", "purchased"));
+  return {
+    ...raw,
+    id,
+    kind: "video",
+    title: String(siblingField(raw, "title", "name", "content_title") || "Untitled lecture").trim(),
+    thumbnail: siblingThumbnail(siblingField(raw, "thumbnail", "image", "thumb")),
+    duration: String(siblingField(raw, "duration", "total_time", "video_duration") || "").trim(),
+    fileUrl: String(siblingField(raw, "file_url", "fileUrl", "url") || "").trim(),
+    downloadUrl: String(siblingField(raw, "download_url", "downloadUrl") || "").trim(),
+    vdcId: String(siblingField(raw, "vdc_id", "vdcId", "video_id") || "").trim(),
+    locked: isLocked ? 1 : 0,
+    purchased: isPurchased ? 1 : 0,
+  };
+}
+
+function siblingDuration(item) {
+  const seconds = Number(item.duration);
+  if (!Number.isFinite(seconds) || seconds <= 0) return "Lecture";
+  return `${Math.max(1, Math.round(seconds / 60))} min`;
+}
+
+function updatePlayerNavigation() {
+  const index = siblings.findIndex((item) => String(item.id) === String(contentId));
+  const previous = $("#ntwPrev");
+  const next = $("#ntwNext");
+  if (previous) previous.disabled = index <= 0;
+  if (next) next.disabled = index < 0 || !siblings[index + 1];
+}
+
+function upNextMessage(text, retry = false) {
+  const container = $("#ntwUpNext");
+  const message = document.createElement("p");
+  message.className = "ntw-next-empty";
+  message.textContent = text;
+  container.replaceChildren(message);
+  if (retry) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "ntw-next-retry";
+    button.textContent = "Try again";
+    button.addEventListener("click", () => { void loadUpNext(); });
+    container.appendChild(button);
+  }
+}
+
+function renderUpNext() {
+  const container = $("#ntwUpNext");
+  const upcoming = siblings.filter((item) => String(item.id) !== String(contentId));
+  const count = $("#ntwNextCount");
+  if (count) count.textContent = upcoming.length ? `${upcoming.length} lecture${upcoming.length === 1 ? "" : "s"}` : "This folder";
+  container.replaceChildren();
+  if (!upcoming.length) {
+    upNextMessage("Is folder mein aur lectures nahi hain.");
+    updatePlayerNavigation();
+    return;
+  }
+  for (const item of upcoming) {
+    const button = document.createElement("button");
+    button.className = `ntw-nextitem${item.locked && !item.purchased ? " is-locked" : ""}`;
+    button.dataset.go = item.id;
+    button.type = "button";
+    const restricted = item.locked && !item.purchased;
+    button.setAttribute("aria-label", `${item.title}${restricted ? " — purchase required" : ""}`);
+
+    const thumbnail = document.createElement("span");
+    thumbnail.className = "ntw-nextthumb";
+    if (item.thumbnail) {
+      const image = document.createElement("img");
+      image.src = item.thumbnail;
+      image.alt = "";
+      image.loading = "lazy";
+      image.referrerPolicy = "no-referrer";
+      image.addEventListener("error", () => image.remove(), { once: true });
+      thumbnail.appendChild(image);
+    } else {
+      const placeholder = document.createElement("span");
+      placeholder.className = "ntw-nextplaceholder";
+      placeholder.textContent = "▶";
+      placeholder.setAttribute("aria-hidden", "true");
+      thumbnail.appendChild(placeholder);
+    }
+    button.appendChild(thumbnail);
+
+    const copy = document.createElement("span");
+    copy.className = "ntw-nextcopy";
+    const name = document.createElement("strong");
+    name.textContent = item.title;
+    const meta = document.createElement("span");
+    meta.className = "ntw-nextmeta";
+    meta.textContent = restricted ? "Locked · purchase required" : `${siblingDuration(item)} · Lecture`;
+    copy.append(name, meta);
+    button.appendChild(copy);
+
+    const arrow = document.createElement("span");
+    arrow.className = "ntw-nextarrow";
+    arrow.textContent = "↗";
+    arrow.setAttribute("aria-hidden", "true");
+    button.appendChild(arrow);
+    button.addEventListener("click", () => goTo(item));
+    container.appendChild(button);
+  }
+  updatePlayerNavigation();
+}
+
+async function requestUpNextFolder(source = "") {
+  const params = new URLSearchParams({ view: "content", course: courseId, folder: folderId });
+  if (source) params.set("source", source);
+  const answer = await ntApiRequest(`/api/nexttopper?${params}`, { timeoutMs: 6000, allowFailure: true });
+  return answer.data;
+}
+
 async function loadUpNext() {
   if (locked || !courseId) return;
+  const request = ++upNextRequest;
+  if (!siblings.length) upNextMessage("Loading lectures…");
+  const usable = (data) => Boolean(data && Array.isArray(data.items) && (data.success || data.empty));
+  const videos = (data) => (Array.isArray(data?.items) ? data.items : []).map(normalizeSibling).filter(Boolean);
   try {
-    const { data: d } = await ntApiRequest(
-      `/api/nexttopper?view=content&course=${encodeURIComponent(courseId)}&folder=${encodeURIComponent(folderId)}`,
-      { timeoutMs: 6000, allowFailure: true }
-    );
-    siblings = (d.items || []).filter((x) => x.kind === "video");
-    $("#ntwUpNext").innerHTML = siblings
-      .filter((s) => s.id !== contentId)
-      .map((s) => `<button class="ntw-nextitem" data-go="${s.id}" type="button">${s.thumbnail ? `<img src="${s.thumbnail}" alt="" loading="lazy" />` : ""}<strong>${s.title}</strong><span>${s.duration && s.duration !== "0" ? `${Math.round(Number(s.duration) / 60)} min · ` : ""}Lecture</span></button>`)
-      .join("") || `<p class="tiny dim">Is folder mein aur lectures nahi hain.</p>`;
-    $("#ntwUpNext").querySelectorAll("[data-go]").forEach((el) =>
-      el.addEventListener("click", () => {
-        const item = siblings.find((s) => s.id === el.dataset.go);
-        if (item) goTo(item);
-      })
-    );
-  } catch { /* sidebar is garnish */ }
+    let primary = null;
+    try { primary = await requestUpNextFolder(); } catch { /* try the mirror below */ }
+    if (request !== upNextRequest) return;
+    let selected = primary;
+    // The primary Nexthope route can be healthy but incomplete. A mirror
+    // response is preferable whenever it has actual lectures to show.
+    if (!usable(primary) || !videos(primary).length) {
+      let alternate = null;
+      try { alternate = await requestUpNextFolder("streamfiles"); } catch { /* keep the primary error */ }
+      if (request !== upNextRequest) return;
+      if (usable(alternate) && (videos(alternate).length || alternate.empty || !usable(primary))) selected = alternate;
+    }
+    if (!usable(selected)) throw new Error(selected?.error || "Lecture list unavailable");
+    siblings = videos(selected);
+    renderUpNext();
+  } catch (error) {
+    if (request !== upNextRequest) return;
+    if (!siblings.length) upNextMessage(`Lectures nahi load hue: ${String(error?.message || error).slice(0, 100)}`, true);
+    updatePlayerNavigation();
+  }
 }
 function scheduleUpNext() {
   if (locked || upNextScheduled) return;
@@ -868,5 +1135,6 @@ const initialFile = q.get("file") || "";
 // is absent, the resolver tells us HLS vs DASH before either bundle loads.
 const warmHls = !locked && /\.m3u8($|\?)/i.test(initialFile) ? ensureHls() : null;
 const warmDash = !locked && /\.mpd($|\?)/i.test(initialFile) ? ensureDash() : null;
+updatePlayerNavigation();
 paintAudio();
 resolve(warmHls, warmDash);

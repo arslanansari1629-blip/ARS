@@ -191,7 +191,7 @@ test("course and folder deep links open Abhay Social Science lectures and notes"
       return jsonResponse({
         success: true,
         total: 1,
-        items: [{ id: "37434", title: "Money and Credit L2", kind: "video", duration: "4065" }],
+        items: [{ id: "37434", title: "Money and Credit L2", kind: "video", duration: "4065", locked: 1, purchased: 0 }],
       });
     }
     if (view === "content" && folder === "23184") {
@@ -216,6 +216,10 @@ test("course and folder deep links open Abhay Social Science lectures and notes"
     await click(session.window, '[data-item="23569"]');
     await waitFor(session.window, '[data-item="37434"]');
     assert.match(session.window.document.querySelector("#ntContent").textContent, /Money and Credit L2/);
+    assert.match(session.window.document.querySelector('[data-item="37434"]').textContent, /locked/i);
+    await click(session.window, '[data-item="37434"]');
+    await waitFor(session.window, "#ntContentStatus");
+    assert.match(session.window.document.querySelector("#ntContentStatus").textContent, /purchase required/i);
 
     // Return to Social Science, then open Notes through the same tree.
     await click(session.window, '[data-crumb="1"]');

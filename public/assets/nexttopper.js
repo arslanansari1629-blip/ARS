@@ -81,6 +81,10 @@ function ntField(row, nested, ...names) {
   return "";
 }
 
+function ntBoolean(value) {
+  return value === true || value === 1 || String(value || "").toLowerCase() === "true" || String(value || "") === "1" ? 1 : 0;
+}
+
 function ntBrowserItem(raw = {}) {
   const d = raw?.data && typeof raw.data === "object" ? raw.data : raw;
   const id = String(
@@ -133,8 +137,8 @@ function ntBrowserItem(raw = {}) {
     dynamicLink: String(ntField(raw, d, "dynamic_link", "dynamicLink") || "").trim(),
     vdcId: String(ntField(raw, d, "vdc_id", "vdcId", "video_id", "vdo_cipher_id") || "").trim(),
     live: Number(ntField(raw, d, "live_status", "is_live", "isLive") || 0) || 0,
-    locked: Number(ntField(raw, d, "is_locked", "isLocked") || 0) || 0,
-    purchased: Number(ntField(raw, d, "is_purchased", "isPurchased") || 0) || 0,
+    locked: ntBoolean(ntField(raw, d, "is_locked", "isLocked", "locked")),
+    purchased: ntBoolean(ntField(raw, d, "is_purchased", "isPurchased", "purchased")),
     counts: counts
       ? { folders: countOf("folders", "folder"), videos: countOf("video", "videos"), pdfs: countOf("pdf", "pdfs"), tests: countOf("test", "tests") }
       : null,
@@ -238,6 +242,9 @@ function normalizeViewItem(raw) {
     kind: raw.kind || normalized.kind,
     counts: raw.counts || normalized.counts,
     downloadUrl: normalized.downloadUrl || String(raw.downloadUrl || ""),
+    // Never let a stale raw `locked: 0` overwrite an explicit upstream lock.
+    locked: normalized.locked,
+    purchased: normalized.purchased,
   };
 }
 
@@ -491,7 +498,9 @@ function itemHtml(item) {
         ? "Mock test"
         : item.kind === "pdf"
           ? item.locked ? "Locked PDF · purchase required" : "PDF notes"
-          : [item.duration && item.duration !== "0" ? esc(item.duration) : "", item.live ? "Live" : "Lecture"].filter(Boolean).join(" · ");
+          : item.locked && !item.purchased
+            ? "Locked lecture · purchase required"
+            : [item.duration && item.duration !== "0" ? esc(item.duration) : "", item.live ? "Live" : "Lecture"].filter(Boolean).join(" · ");
   return `<article class="nt-card" data-item="${esc(item.id)}" tabindex="0" role="button" aria-label="${esc(item.title)}">
     ${item.thumbnail ? `<img class="nt-thumb" src="${esc(item.thumbnail)}" alt="" loading="lazy" />` : ""}
     <span class="nt-kind">${icon} ${esc(item.kind)}</span>

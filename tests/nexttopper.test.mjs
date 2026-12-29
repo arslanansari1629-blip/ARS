@@ -86,6 +86,21 @@ test("content leaves are typed the way their own parser types them", () => {
   assert.equal(normalizeNtItem({ name: "no id anywhere" }), null);
 });
 
+test("content rows preserve upstream lock and purchase flags", () => {
+  const locked = normalizeNtItem({ id: "35222", title: "Real Numbers", locked: 1, purchased: 0 });
+  assert.equal(locked.locked, 1);
+  assert.equal(locked.purchased, 0);
+  const purchased = normalizeNtItem({ id: "35223", title: "Polynomials", is_locked: "true", is_purchased: "true" });
+  assert.equal(purchased.locked, 1);
+  assert.equal(purchased.purchased, 1);
+  const unlocked = normalizeNtItem({ id: "35224", title: "Free lecture", locked: "0", purchased: "0" });
+  assert.equal(unlocked.locked, 0);
+  assert.equal(unlocked.purchased, 0);
+  const explicitWins = normalizeNtItem({ id: "35225", title: "Explicit lock", locked: 0, is_locked: 1, purchased: 0, is_purchased: 0 });
+  assert.equal(explicitWins.locked, 1);
+  assert.equal(explicitWins.purchased, 0);
+});
+
 test("batches view asks direct POST first — the same fields, now also carried as GET params for the relays", async () => {
   const realFetch = globalThis.fetch;
   const calls = [];
@@ -613,6 +628,7 @@ test("the SW serves the Next Toppers module network-first — a stale cached cop
   const sw = await readFile(new URL("../public/sw.js", import.meta.url), "utf8");
   assert.match(sw, /isFreshAsset/, "the sw must name the fresh-asset pair");
   assert.ok(sw.includes("nexttopper.js") && sw.includes("nexttopper.css"), "nexttopper.js/.css must be the network-first assets");
+  assert.ok(sw.includes("ntwatch.js") && sw.includes("ntwatch.css"), "the premium player JS and CSS must both bypass stale caches");
   assert.match(sw, /const VERSION = "arsvibe-v(?:10[2-9]|1\d+)"/, "the SW version must be bumped");
 });
 

@@ -219,6 +219,144 @@ test("an extensionless resolver file_url is recognized as an MP4 download", asyn
   } finally { await session.close(); }
 });
 
+test("string zero resolver flags do not block an unlocked MP4", async () => {
+  const session = await boot(`https://arsvibe.vercel.app/ntwatch?course=264&content=35222&locked=0&purchased=0&title=Real%20Numbers`, {
+    fetchImpl: async () => playerJson({ success: true, kind: "mp4", url: "https://cdn.cloudfront.net/lecture.mp4", locked: "0", purchased: "0", drm: "0" }),
+  });
+  try {
+    await waitFor(() => session.window.document.querySelector("#ntwVideo").getAttribute("src"));
+    assert.match(session.window.document.querySelector("#ntwVideo").getAttribute("src"), /lecture\.mp4/);
+  } finally { await session.close(); }
+});
+
+test("a string locked resolver response still refuses playback", async () => {
+  let engineCreated = false;
+  class NoHls extends FakeHls {
+    constructor(...args) { super(...args); engineCreated = true; }
+  }
+  const session = await boot(`https://arsvibe.vercel.app/ntwatch?course=264&content=35222&locked=0&purchased=0&title=Lecture`, {
+    Hls: NoHls,
+    fetchImpl: async () => playerJson({ success: false, locked: "0", is_locked: "1", purchased: "0", is_purchased: "0", drm: "0", error: "locked" }),
+  });
+  try {
+    await waitFor(() => /locked|purchase/i.test(session.window.document.querySelector("#ntwNote").textContent));
+    assert.equal(engineCreated, false);
+    assert.equal(session.window.document.querySelector("#ntwVideo").getAttribute("src"), null);
+  } finally { await session.close(); }
+});
+
+test("Up Next falls back to the Streamfiles folder mirror", async () => {
+  const download = "https://dylnd2lqy6eys.cloudfront.net/file_library/videos/download/4944172/179647652946641664920_240";
+  const session = await boot(`https://arsvibe.vercel.app/ntwatch?course=264&folder=23537&content=35222&vdc=4944172_0_4146206549262601&download=${encodeURIComponent(download)}&locked=0&purchased=0&title=Real%20Numbers`, {
+    fetchImpl: async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname !== "/api/nexttopper") throw new Error(`unexpected ${url}`);
+      if (url.searchParams.get("view") === "play") {
+        return playerJson({ success: true, kind: "mp4", url: download, proxyUrl: `/api/media?url=${encodeURIComponent(download)}` });
+      }
+      if (url.searchParams.get("source") === "streamfiles") {
+        return playerJson({ success: true, items: [
+          { id: "35222", title: "Real Numbers", kind: "video", duration: "600" },
+          { id: "35223", title: "Polynomials", kind: "video", duration: "720" },
+        ] });
+      }
+      return playerJson({ success: false, error: "primary unavailable", needsDirect: true }, 502);
+    },
+  });
+  try {
+    session.window.requestIdleCallback = (callback) => { callback(); return 1; };
+    session.window.document.querySelector("#ntwVideo").dispatchEvent(new session.window.Event("playing"));
+    await waitFor(() => session.window.document.querySelector('#ntwUpNext [data-go="35223"]'));
+    assert.match(session.window.document.querySelector("#ntwUpNext").textContent, /Polynomials/);
+  } finally { await session.close(); }
+});
+
+test("Up Next treats upstream titles and thumbnails as data, not markup", async () => {
+  const session = await boot(`https://arsvibe.vercel.app/ntwatch?course=264&folder=23537&content=35222&locked=0&purchased=0&title=Real%20Numbers`, {
+    fetchImpl: async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname !== "/api/nexttopper") throw new Error(`unexpected ${url}`);
+      if (url.searchParams.get("view") === "play") {
+        return playerJson({ success: true, kind: "mp4", url: "https://cdn.cloudfront.net/lecture.mp4" });
+      }
+      return playerJson({ success: true, items: [
+        { id: "35222", title: "Real Numbers", kind: "video" },
+        { id: "35223", title: 'Polynomials <img data-injected="yes" src="x">', kind: "video", thumbnail: "javascript:alert(1)", locked: 0, is_locked: 1, purchased: 0 },
+      ] });
+    },
+  });
+  try {
+    session.window.requestIdleCallback = (callback) => { callback(); return 1; };
+    session.window.document.querySelector("#ntwVideo").dispatchEvent(new session.window.Event("playing"));
+    await waitFor(() => session.window.document.querySelector('#ntwUpNext [data-go="35223"]'));
+    assert.equal(session.window.document.querySelector("#ntwUpNext [data-injected]"), null);
+    assert.match(session.window.document.querySelector('#ntwUpNext [data-go="35223"] strong').textContent, /<img/);
+    assert.equal(session.window.document.querySelector('#ntwUpNext [data-go="35223"] img'), null);
+    assert.ok(session.window.document.querySelector('#ntwUpNext [data-go="35223"]').classList.contains("is-locked"));
+  } finally { await session.close(); }
+});
+
+function playerJson(value, status = 200) {
+  return { ok: status >= 200 && status < 300, status, text: async () => JSON.stringify(value), json: async () => value };
+}
+
+test("audio menus do not accumulate rows when track metadata refreshes", async () => {
+  FakeHls.instance = null;
+  const session = await boot(`https://arsvibe.vercel.app/ntwatch?${fixture}&title=Lecture`, {
+    Hls: FakeHls,
+    fetchImpl: async () => playerJson({ success: true, kind: "hls", url: "https://cdn.cloudfront.net/master.m3u8", proxyUrl: "/api/nexttopper?view=playlist&u=x" }),
+  });
+  try {
+    const engine = await waitFor(() => FakeHls.instance);
+    await waitFor(() => engine.source);
+    engine.audioTracks = [{ name: "Hindi" }, { name: "English" }];
+    engine.audioTrack = 0;
+    engine.emit("audio");
+    engine.emit("audio");
+    assert.equal(session.window.document.querySelectorAll("#ntwAudioMenu [data-audio]").length, 3);
+    engine.audioTracks = [];
+    engine.emit("audio");
+    engine.emit("audio");
+    assert.equal(session.window.document.querySelectorAll("#ntwAudioMenu [data-audio]").length, 1);
+    assert.match(session.window.document.querySelector("#ntwAudioMenu").textContent, /Muxed audio/);
+  } finally { await session.close(); }
+});
+
+test("the premium seek slider exposes progress and keyboard seeking", async () => {
+  const session = await boot(`https://arsvibe.vercel.app/ntwatch?course=264&content=35222&locked=0&purchased=0&title=Lecture`, {
+    fetchImpl: async () => playerJson({ success: true, kind: "mp4", url: "https://cdn.cloudfront.net/lecture.mp4" }),
+  });
+  try {
+    const video = session.window.document.querySelector("#ntwVideo");
+    await waitFor(() => video.getAttribute("src"));
+    Object.defineProperty(video, "duration", { value: 120, configurable: true });
+    video.currentTime = 30;
+    video.dispatchEvent(new session.window.Event("timeupdate"));
+    const slider = session.window.document.querySelector("#ntwProgress");
+    assert.equal(slider.getAttribute("aria-valuenow"), "25");
+    slider.dispatchEvent(new session.window.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    assert.equal(video.currentTime, 35);
+  } finally { await session.close(); }
+});
+
+test("the dedicated player keeps global chrome out and exposes a local navigation menu", async () => {
+  assert.doesNotMatch(HTML, /\/assets\/(?:shell\.mjs|ui\.js|brain-widget\.js)/);
+  const session = await boot("https://arsvibe.vercel.app/ntwatch?course=264&content=35222&locked=1&purchased=0", {
+    fetchImpl: async () => { throw new Error("locked content must not fetch"); },
+  });
+  try {
+    const toggle = session.window.document.querySelector("#navToggle");
+    const links = session.window.document.querySelector("#navLinks");
+    assert.equal(toggle.getAttribute("aria-expanded"), "false");
+    toggle.dispatchEvent(new session.window.MouseEvent("click", { bubbles: true }));
+    assert.ok(links.classList.contains("ntw-nav-open"));
+    assert.equal(toggle.getAttribute("aria-expanded"), "true");
+    toggle.dispatchEvent(new session.window.MouseEvent("click", { bubbles: true }));
+    assert.equal(links.classList.contains("ntw-nav-open"), false);
+    assert.equal(toggle.getAttribute("aria-expanded"), "false");
+  } finally { await session.close(); }
+});
+
 test("a Worker HLS plan gets an absolute Worker playlist URL and fast HLS settings", async () => {
   const session = await boot(`https://arsvibe.vercel.app/ntwatch?${fixture}&title=Lecture`, {
     Hls: FakeHls,

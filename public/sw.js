@@ -31,7 +31,7 @@
    module with no way to notice: the deploy succeeds, the file on the server is
    new, and the browser never asks for it again. That is what "I fixed it but you
    still see the old behaviour" looks like — twice, in this project's history. */
-const VERSION = "arsvibe-v116";
+const VERSION = "arsvibe-v117";
 const SHELL_CACHE = `${VERSION}-shell`;
 const PAGE_CACHE = `${VERSION}-pages`;
 const FILE_CACHE = `${VERSION}-files`;
@@ -175,7 +175,7 @@ const isShellAsset = (url) => url.pathname.startsWith("/assets/");
    are network-first with a cache fallback — an extra round trip on a
    10 KB file is nothing next to a student staring at an empty grid. */
 const isFreshAsset = (url) =>
-  ["/assets/nexttopper.js", "/assets/nexttopper.css", "/assets/ntwatch.js", "/assets/nt-api.js"].includes(url.pathname);
+  ["/assets/nexttopper.js", "/assets/nexttopper.css", "/assets/ntwatch.js", "/assets/ntwatch.css", "/assets/nt-api.js"].includes(url.pathname);
 const isDocument = (request) => request.mode === "navigate" || request.destination === "document";
 
 /* --------------------------------- helpers ------------------------------- */
